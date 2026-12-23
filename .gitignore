@@ -1,0 +1,13 @@
+node_modules/
+client/generated/
+*.log
+
+# Local project notes, settings and credentials
+/paseo-office-viewer-brief.md
+/.agents/
+/.codex/
+/.aws/
+.env
+.env.*
+!.env.example
+*.bundle

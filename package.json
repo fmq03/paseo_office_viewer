@@ -1,0 +1,44 @@
+{
+  "name": "paseo-office-viewer",
+  "private": true,
+  "version": "0.1.0",
+  "files": [
+    "paseo-plugin.json",
+    "OVERVIEW.md",
+    "OVERVIEW.*.md",
+    "index.client.ts",
+    "index.client.tsx",
+    "index.server.ts",
+    "index.server.tsx",
+    "client/",
+    "server/",
+    "shared/"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit && tsc -p reader",
+    "test": "node --test --test-isolation=none tests/*.test.mjs",
+    "test:frame": "node tests/frame.mjs",
+    "test:web": "bash scripts/web.sh"
+  },
+  "devDependencies": {
+    "@getpaseo/plugin": "0.22.2",
+    "@tanstack/react-query": "^5.90.11",
+    "@types/node": "^20.9.0",
+    "@types/react": "~19.2.0",
+    "react": "19.1.0",
+    "react-native": "0.81.5",
+    "typescript": "^5.9.3",
+    "zod": "^4.4.3",
+    "playwright-core": "1.48.2",
+    "react-dom": "19.1.0",
+    "@types/react-dom": "~19.2.0",
+    "base64-js": "1.5.1",
+    "@eigenpal/docx-editor-react": "1.9.0",
+    "esbuild": "0.25.12",
+    "pdfjs-dist": "4.10.38",
+    "fflate": "0.8.2",
+    "@eigenpal/docx-editor-core": "1.9.0"
+  },
+  "type": "module"
+}

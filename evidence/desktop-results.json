@@ -1,0 +1,172 @@
+{
+  "browser": "152.0.7977.169",
+  "workers": 8,
+  "files": {
+    "report.docx": {
+      "readyMs": 1602,
+      "pages": "3",
+      "zoom": "123%",
+      "chunks": 1,
+      "unchanged": true
+    },
+    "paper.pdf": {
+      "readyMs": 944,
+      "pages": "3",
+      "zoom": "127%",
+      "chunks": 1,
+      "unchanged": true
+    },
+    "complex.docx": {
+      "readyMs": 642,
+      "pages": "5",
+      "zoom": "123%",
+      "chunks": 1,
+      "unchanged": true
+    },
+    "scan.pdf": {
+      "readyMs": 1217,
+      "pages": "3",
+      "zoom": "127%",
+      "chunks": 12,
+      "unchanged": true
+    },
+    "long.pdf": {
+      "readyMs": 943,
+      "pages": "120",
+      "zoom": "127%",
+      "chunks": 1,
+      "unchanged": true
+    },
+    "reload.pdf": {
+      "readyMs": 918,
+      "pages": "3",
+      "zoom": "127%",
+      "chunks": 1,
+      "unchanged": true
+    }
+  },
+  "checks": [
+    {
+      "name": "report selection",
+      "ok": true,
+      "details": "Mouse selection and keyboard copy/paste into the viewer search box"
+    },
+    {
+      "name": "report Chinese search",
+      "ok": true,
+      "details": "1 / 4"
+    },
+    {
+      "name": "report English search",
+      "ok": true,
+      "details": "1 / 3"
+    },
+    {
+      "name": "report zoom",
+      "ok": true
+    },
+    {
+      "name": "Word page breaks, footers, image and table",
+      "ok": true,
+      "details": [
+        "第 1 页 / 共 3 页",
+        "第 2 页 / 共 3 页",
+        "第 3 页 / 共 3 页"
+      ]
+    },
+    {
+      "name": "report narrow",
+      "ok": true,
+      "details": {
+        "width": 626,
+        "zoom": "73%",
+        "page": "3"
+      }
+    },
+    {
+      "name": "Word",
+      "ok": true
+    },
+    {
+      "name": "paper selection",
+      "ok": true,
+      "details": "Mouse selection and keyboard copy/paste into the viewer search box"
+    },
+    {
+      "name": "paper Chinese search",
+      "ok": true,
+      "details": "1 / 6"
+    },
+    {
+      "name": "paper English search",
+      "ok": true,
+      "details": "1 / 6"
+    },
+    {
+      "name": "paper zoom",
+      "ok": true
+    },
+    {
+      "name": "paper narrow",
+      "ok": true,
+      "details": {
+        "width": 626,
+        "zoom": "77%",
+        "page": "3"
+      }
+    },
+    {
+      "name": "PDF",
+      "ok": true
+    },
+    {
+      "name": "tab reuse",
+      "ok": true
+    },
+    {
+      "name": "complex",
+      "ok": true,
+      "details": {
+        "formula": true,
+        "footnote": true,
+        "lastSection": true
+      }
+    },
+    {
+      "name": "large scan",
+      "ok": true
+    },
+    {
+      "name": "long PDF",
+      "ok": true,
+      "details": {
+        "canvases": 4
+      }
+    },
+    {
+      "name": "corrupt.docx",
+      "ok": true,
+      "details": "文件损坏或格式不支持，请检查文件后重试"
+    },
+    {
+      "name": "corrupt.pdf",
+      "ok": true,
+      "details": "文件损坏或格式不支持，请检查文件后重试"
+    },
+    {
+      "name": "encrypted.pdf",
+      "ok": true,
+      "details": "PDF 已加密，请先在本地解锁副本"
+    },
+    {
+      "name": "empty, rapid replacement, delete and recreate",
+      "ok": true,
+      "details": {
+        "rapidReplaceMs": 633,
+        "page": "2",
+        "zoom": "100%"
+      }
+    }
+  ],
+  "peakHostJsHeapMiB": 349
+}

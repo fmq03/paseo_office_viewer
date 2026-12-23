@@ -1,0 +1,5 @@
+{
+  "id": "paseo-office-viewer",
+  "name": "Office Viewer",
+  "requirements": { "paseo": ">=0.22.2" }
+}
