@@ -8,8 +8,9 @@ npm run typecheck
 tmp=$(mktemp -d /tmp/paseo-office-web-XXXXXX)
 mkdir -p "$tmp"/{home,samples,profile}
 printf '{"pluginsEnabled":true}\n' > "$tmp/home/config.json"
-cp samples/*.pdf samples/*.docx "$tmp/samples/"
+cp samples/*.pdf samples/*.docx samples/*.pptx "$tmp/samples/"
 cp samples/paper.pdf "$tmp/samples/reload.pdf"
+cp samples/report.docx "$tmp/samples/versions.docx"
 port=$(node -e 'const s=require("node:net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
 run=(env -u PASEO_AGENT_CWD -u PASEO_AGENT_ID -u PASEO_WORKSPACE_ID
   -u PASEO_HOST HOME="$tmp/profile" PASEO_HOME="$tmp/home"

@@ -33,7 +33,8 @@ body { margin:0; overflow:hidden; background:var(--canvas) }
 #zoom {width:49px}
 #page {width:48px;text-align:center}
 #query {flex:1;min-width:60px;max-width:380px}
-.reader>main {position:relative;min-height:0;flex:1;overflow:hidden}
+.workspace { display:flex;min-height:0;flex:1; }
+.workspace>main { min-width:0;position:relative;min-height:0;flex:1;overflow:hidden}
 .word-scroll,.pdf-scroll {position:absolute;inset:0;overflow:auto;overflow-anchor:none;scrollbar-gutter:stable}
 .word-pages {width:max-content;min-width:100%;display:flex;flex-direction:column;align-items:center;gap:14px;padding:10px 0}
 .word-pages .layout-page {position:relative!important;inset:auto!important;margin:0!important;background:white;flex:none}

@@ -1,7 +1,7 @@
 import { chromium } from "playwright-core";
 import { gunzipSync } from "node:zlib";
 import { readFileSync } from "node:fs";
-import { pdf, docx } from "../client/generated/readers.ts";
+import { pdf, docx, pptx } from "../client/generated/readers.ts";
 import { sender } from "../shared/transfer.ts";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
@@ -9,6 +9,7 @@ try {
   for (const [format, html, files] of [
     ["docx",docx,["report.docx","corrupt.docx","complex.docx"]],
     ["pdf",pdf,["paper.pdf","corrupt.pdf","encrypted.pdf","scan.pdf","long.pdf"]],
+    ["pptx",pptx,["briefing.pptx","corrupt.pptx"]],
   ]) {
     const page = await browser.newPage({colorScheme:"dark"});
     const workers = new Set();
@@ -44,11 +45,11 @@ try {
       assert.equal(m.type,/corrupt|encrypted/.test(file)?"error":"shown");
       const frame = page.frames()[1];
       assert.equal(await frame.locator(".reader").count(),1);
-      if (file==="paper.pdf" || file==="report.docx") {
+      if (file==="paper.pdf" || file==="report.docx" || file==="briefing.pptx") {
         assert.equal(await frame.locator("header").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(36, 40, 46)");
         await frame.locator("#zoom").click();
         const query = frame.locator("#query");
-        for (const [word,n] of [["检查",format==="pdf"?6:4],[format==="pdf"?"Pedestrian":"FIELD",3]]) {
+        for (const [word,n] of [["检查",{pdf:6,docx:4,pptx:3}[format]],[format==="pdf"?"Pedestrian":"FIELD",3]]) {
           await frame.locator("#search").click();
           await query.fill(word);
           await frame.getByText("1 / "+n,{exact:true}).waitFor({timeout:3000});

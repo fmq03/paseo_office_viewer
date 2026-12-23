@@ -13,7 +13,7 @@ const worker = (await build({entryPoints:["node_modules/pdfjs-dist/build/pdf.wor
   format:"iife",bundle:true,minify:true,write:false,target:"chrome120",legalComments:"inline"})).outputFiles[0].text;
 mkdirSync("client/generated", {recursive:true});
 let output = "";
-for (const format of ["docx", "pdf"]) {
+for (const format of ["docx", "pdf", "pptx"]) {
   const result = await build({
     entryPoints: ["reader/" + format + (format === "docx" ? ".tsx" : ".ts")],
     bundle: true, write: false, outdir: "dist", platform: "browser", target: "chrome120",
@@ -23,6 +23,7 @@ for (const format of ["docx", "pdf"]) {
       "import.meta.url": '"about:blank"',
       PDF_RESOURCES: JSON.stringify(resources),
       WORKER_SOURCE: JSON.stringify(worker),
+      ...(format === "pptx" ? { WORKER_PPTX_SOURCE: JSON.stringify(readFileSync("node_modules/@file-viewer/pptx/dist/worker/pptx.worker.js", "utf8")) } : {}),
     },
   });
   const get = ext => result.outputFiles.find(f => f.path.endsWith(ext)).text;

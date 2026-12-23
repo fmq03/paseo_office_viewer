@@ -1,8 +1,11 @@
 import { receiver } from "../shared/transfer";
 import "./style.css";
+import { attachReview } from "./review";
+import type { WordText } from "./compare";
 
 export interface Position { zoom: number | "fit"; page: number; offset: number }
 export type Controls = {
+  word?: WordText;
   position(): Position;
   jump(page: number): void;
   scale(zoom: Position["zoom"]): void;
@@ -44,6 +47,7 @@ function surface(kind: string, controller: AbortController) {
       ${button("fit","适合宽度","fit")}
     </div>
     ${button("search","查找 (Ctrl/⌘ F)","search")}
+    <button type="button" id="review" hidden aria-label="审阅" aria-expanded="false">审阅</button>
   </header>
   <aside hidden>
     <input id="query" type="search" placeholder="在文档中查找" aria-label="查找内容"/>
@@ -51,7 +55,7 @@ function surface(kind: string, controller: AbortController) {
     ${button("back","上一个匹配项","prev")}${button("forward","下一个匹配项","next")}${button("close","关闭查找","close")}
   </aside>
   <div class="notice" role="status" hidden></div>
-  <main></main>`;
+  <div class="workspace"><main></main></div>`;
   document.body.append(host);
   const get = <T extends HTMLElement = HTMLElement>(selector: string) => host.querySelector<T>(selector)!;
   const pageInput = get<HTMLInputElement>("#page");
@@ -117,6 +121,8 @@ export function boot(kind: string, render: Render) {
   let parts: ReturnType<typeof receiver> | undefined;
   let current: { controller: AbortController; controls: Controls } | undefined;
   let pending: AbortController | undefined;
+  let version = "";
+  let review: ReturnType<typeof attachReview> | undefined;
   // Block external links even when an engine renders one inside the sandbox.
   for (const type of ["click", "auxclick"]) {
     document.addEventListener(type, e => {
@@ -136,13 +142,19 @@ export function boot(kind: string, render: Render) {
     if (!Number.isSafeInteger(m?.id)) return;
     if (m.type === "cancel" && m.id > id) {
       id = m.id;
+      review?.freeze();
       parts = undefined;
       pending?.abort();
       return;
     }
     if (m.id !== id) return;
+    if (m.type === "review-load" || m.type === "review-result") {
+      review?.receive(m.data, m.error);
+      return;
+    }
     try {
       if (m.type === "start") {
+        version = m.version || "";
         parts = receiver(m.size);
         post({ type: "ack", id, index: 0 });
       } else if (m.type === "chunk" && parts) {
@@ -155,10 +167,12 @@ export function boot(kind: string, render: Render) {
         const position = current?.controls.position() ?? { zoom: "fit", page: 1, offset: 0 };
         const controls = await render(bytes, s.ui, position);
         if (s.ui.signal.aborted) return;
+        const previous = review?.snapshot(version);
         current?.controller.abort();
         current = { controller: s.controller, controls };
         pending = undefined;
         s.bind(controls);
+        review = version ? attachReview(s.host, s.ui, controls, version, id, previous) : undefined;
         s.host.classList.remove("pending");
         post({ type: "shown", id });
       }

@@ -1,0 +1,116 @@
+// Run after npm run build. Requires Linux/WSL, Paseo 0.22.2 and Chromium (or CHROME).
+// No existing profile, daemon, workspace, or agent is accepted as input.
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+
+const project = fileURLToPath(new URL("../", import.meta.url));
+execFileSync("npm", ["run", "typecheck"], { cwd: project, stdio: "inherit" });
+const socket = createServer().listen(0, "127.0.0.1");
+await once(socket, "listening");
+const { port } = socket.address();
+await new Promise(resolve => socket.close(resolve));
+assert.ok(port > 10000);
+const listen = "127.0.0.1:" + port;
+const origin = "http://" + listen;
+const tmp = mkdtempSync("/tmp/office-agent-draft-");
+const home = tmp + "/home", profile = tmp + "/profile", cwd = tmp + "/samples";
+const env = {
+  PATH: process.env.PATH, HOME: profile, XDG_CONFIG_HOME: profile, PASEO_HOME: home,
+  PASEO_NODE_ENV: "development", PASEO_RELAY_ENABLED: "false",
+  PASEO_LISTEN: listen, PASEO_WEB_UI_ENABLED: "true",
+};
+let daemon, browser;
+try {
+  for (const dir of [home, profile, cwd]) mkdirSync(dir);
+  copyFileSync(project + "samples/report.docx", cwd + "/report.docx");
+  const providers = Object.fromEntries(["claude", "codex", "copilot", "opencode", "omp", "pi"]
+    .map(key => [key, { enabled: false }]));
+  providers.mock = { enabled: true };
+  writeFileSync(home + "/config.json", JSON.stringify({
+    pluginsEnabled: true, agents: { providers },
+    daemon: { usage: { enabled: false }, tools: { enabled: false } },
+  }));
+  daemon = spawn("paseo", ["--home", home, "daemon", "run"], { env, cwd: tmp, stdio: "ignore" });
+  const record = home + "/paseo.pid";
+  let state;
+  for (let i = 0; i < 120 && daemon.exitCode === null; i++) {
+    if (existsSync(record)) state = JSON.parse(readFileSync(record));
+    if (state?.listen && state.serverId) break;
+    await delay(100);
+  }
+  assert.equal(state?.listen, listen);
+  // The CLI supervises a daemon child in Paseo 0.22.2.
+  if (state.pid !== daemon.pid) {
+    const status = readFileSync("/proc/" + state.pid + "/status", "utf8");
+    assert.equal(Number(status.match(/^PPid:\s+(\d+)$/m)?.[1]), daemon.pid);
+  }
+  assert.ok(state.serverId);
+  function cli(...args) {
+    assert.equal(daemon.exitCode, null);
+    return JSON.parse(execFileSync("paseo", ["--home", home, ...args, "--json"],
+      { cwd: tmp, env, timeout: 30000 }));
+  }
+  assert.equal(cli("plugin", "install", project).status, "running");
+  const turn = cli("run", "--cwd", cwd, "--provider", "mock", "--model", "e2e-fast-stream",
+    "--title", "Mock review", "--wait-timeout", "12s", "test");
+  assert.equal(turn.provider, "mock");
+  const agents = cli("ls");
+  assert.equal(agents.length, 1);
+  const [agent] = agents;
+  assert.equal(agent.id, turn.agentId);
+  assert.equal(agent.provider, "mock/e2e-fast-stream");
+  assert.equal(agent.cwd, cwd);
+  assert.ok(agent.lastUserMessageAt);
+
+  browser = await chromium.launch({ executablePath: process.env.CHROME, env });
+  const page = await browser.newPage({ locale: "en-US", viewport: { width: 1660, height: 1100 } });
+  page.setDefaultTimeout(10000);
+  await page.route(/^https?:/, r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
+  await page.goto(origin);
+  const modal = page.getByTestId("plugin-execution-approval");
+  const plugin = await modal.getByTestId("plugin-execution-approval-plugin").innerText();
+  assert.ok(["paseo-office-viewer", "Office Viewer (paseo-office-viewer)"].includes(plugin));
+  const host = await modal.getByTestId("plugin-execution-approval-host").innerText();
+  assert.ok(host === state.serverId || host.endsWith("(" + state.serverId + ")"));
+  await modal.getByTestId("plugin-execution-approval-allow").click();
+  await modal.waitFor({ state: "hidden" });
+  await page.goto(origin + "/h/" + state.serverId + "/workspace/" + agent.workspaceId);
+  const input = page.locator('textarea[placeholder^="Message the agent"]:visible').first();
+  const draft = "保留这段原草稿 📄";
+  await input.fill(draft);
+  assert.equal(await input.inputValue(), draft);
+  if (!await page.getByLabel("Browse workspace files").isVisible()) await page.getByLabel("Open Explorer sidebar").click();
+  await page.getByLabel("Browse workspace files").click();
+  await page.getByTestId("file-explorer-tree-scroll").getByText("report.docx", { exact: true }).click();
+  const frame = page.locator("iframe:visible").last().contentFrame();
+  const comment = "请核对第 1 页的图表";
+  await frame.locator("#review").click();
+  await frame.locator("#new-page").click();
+  await frame.locator("#comment").fill(comment);
+  await frame.locator("#save").click();
+  await frame.locator("#handoff").click();
+  const preview = await page.getByTestId("review-preview").textContent();
+  assert.ok(preview.includes(comment));
+  await page.getByTestId("review-append-" + agent.id).click();
+  await page.waitForFunction(el => document.activeElement === el, await input.elementHandle());
+  assert.equal(await input.inputValue(), draft + "\n\n" + preview);
+  const after = cli("ls");
+  assert.equal(after.length, 1);
+  assert.equal(after[0].id, agent.id);
+  assert.equal(after[0].status, "idle");
+  assert.equal(after[0].lastUserMessageAt, agent.lastUserMessageAt);
+  console.log("PASS: appended the exact preview to the existing draft and focused it without sending.");
+} finally {
+  await browser?.close();
+  if (daemon?.pid && daemon.exitCode === null) {
+    daemon.kill();
+    await once(daemon, "exit");
+  }
+  rmSync(tmp, { recursive: true, force: true });
+}

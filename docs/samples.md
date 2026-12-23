@@ -6,13 +6,16 @@
 | --- | --- |
 | [report.docx](../samples/report.docx) | A4，共 3 页。第二、三页用段前分页，页脚由 `PAGE` 和 `NUMPAGES` 域计算。逐页核对“第 1 页 / 共 3 页”至“第 3 页 / 共 3 页”。首页图表为嵌入 PNG，四行数据依次是 86、124、92、68，下方有四列表格。第二页有缩进和项目符号。第三页末有 END OF REPORT。查找“检查”共 4 处。 |
 | [paper.pdf](../samples/paper.pdf) | A4，共 3 页，中英文双栏。含嵌入的中文子集字体、矢量条形图和算式。查找“检查”共 6 处，查找 Pedestrian 共 3 处。试选连续两列并检查复制顺序。 |
+| [briefing.pptx](../samples/briefing.pptx) | 16∶9，共 3 张幻灯片。首页深蓝背景、青绿色示意图由矩形和圆形组成。第 2 页嵌入报告中的 1200 × 370 像素 PNG。第 3 页为 5 行 4 列的原生表格，南园一行应显示 124、13、待复核。查找“检查”和 FIELD NOTES 各有 3 处。 |
 | [scan.pdf](../samples/scan.pdf) | 3 页模拟扫描件，6,109,397 字节。每页 12 行，末行编号 36。画面上有“检查”字样，文字层无匹配。 |
 | [long.pdf](../samples/long.pdf) | 120 页，每页有“检查”，末页有 Station 120。用来检查长距离跳转、文字层和画布回收。 |
 | [complex.docx](../samples/complex.docx) | 观察跨页表格、分节、页眉页脚、公式和脚注。表格 96 行数据，末行“96 / 西城 / 68 / 12”，分节后显示“分节后的最后一页”。自动分页差异单独记录。 |
 | [encrypted.pdf](../samples/encrypted.pdf) | 需要密码，预期提示无法打开。 |
-| [corrupt.pdf](../samples/corrupt.pdf) 与 [corrupt.docx](../samples/corrupt.docx) | 故意截断的文件，应能提示损坏并支持替换后恢复。 |
+| [corrupt.pdf](../samples/corrupt.pdf)、[corrupt.docx](../samples/corrupt.docx)、[corrupt.pptx](../samples/corrupt.pptx) | 故意截断的文件，应能提示损坏并支持替换后恢复。 |
 
 ## 对照截图
+
+另有一组 [Word 文字对比样本](review.md)。用 `node scripts/revised-sample.mjs` 从原报告生成 [revised.docx](../samples/revised.docx)。第 1 页标题和表格各改一处，第 3 页正文改一处，嵌入图片保持原样。
 
 在 WSL2 Ubuntu 20.04.6 上，以 Chromium 130.0.6723.31 离线加载已安装的 Office Viewer 4.2.3 的 Word 和 PDF 阅读页面。脚本模拟 VS Code 的 `init` 与 `open` 消息，传入自制样本和只读标志。没有启动 VS Code，故截图只能用来对照扩展阅读页面。截图视口 1024 × 1280 CSS 像素，缩放 100%，Word 纸宽约 794 像素。PDF 关闭缩略图栏。Word 指定 Microsoft YaHei，PDF 使用 Noto Sans SC 子集和 Helvetica。
 
@@ -34,3 +37,10 @@ NOTO_SC=/usr/local/share/fonts/WindowsFonts/NotoSansSC-VF.ttf python3 scripts/sa
 ```
 
 本机生成时使用 Python 3.8 和 Pillow 7.0.0。不同字体、库版本或 DOCX 的归档时间可能使文件字节变化。做只读检查时请比较同一次生成的文件在打开前后的哈希。
+
+演示文稿复用本项目 `samples/report.docx` 中的图表。保留该文件后，在项目根目录运行以下命令即可单独更新两份 PPTX 样本。
+
+```sh
+python3 -m pip install python-pptx==1.0.2 XlsxWriter==3.2.0
+python3 scripts/slides-sample.py
+```

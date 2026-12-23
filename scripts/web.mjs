@@ -52,7 +52,7 @@ function counters() {
 }
 await page.addInitScript(counters);
 if (desktop) await page.evaluate(counters);
-await page.addLocatorHandler(page.getByText(/^Open \.(docx|pdf) files with$/), async () => {
+await page.addLocatorHandler(page.getByText(/^Open \.(docx|pdf|pptx) files with$/), async () => {
   await page.getByText(/Office Viewer .*paseo-office-viewer/).click();
   await page.getByText("Use", { exact: true }).click();
 });
@@ -99,12 +99,13 @@ async function open(name, pages) {
   }
   await viewer.waitFor();
   if (pages > 0) assert.equal(await total(), String(pages));
-  const stats = report.files[name] = {
+  const stats = {
     readyMs: Math.round(performance.now() - start),
     pages: await total(), zoom: await zoom(),
     chunks: await viewer.evaluate(() => window.__chunks),
     unchanged: hash === await digest(name),
   };
+  report.files[name] ??= stats;
   console.log(name, stats);
   assert.ok(stats.unchanged);
   return stats;
@@ -142,7 +143,7 @@ async function search(term) {
   return matches;
 }
 
-async function copyTitle(title) {
+async function selectTitle(title) {
   await jump(1);
   const bounds = await iframe.boundingBox();
   const rect = await viewer.locator("main").evaluate((main, title) => {
@@ -166,6 +167,11 @@ async function copyTitle(title) {
   await page.mouse.up();
   const selected = await viewer.evaluate(() => getSelection().toString().trim());
   assert.equal(selected, title);
+  return selected;
+}
+
+async function copyTitle(title) {
+  const selected = await selectTitle(title);
   await page.keyboard.press("Control+c");
   await page.keyboard.press("Control+f");
   const query = viewer.locator("#query");
@@ -218,12 +224,109 @@ async function ordinary(name, title, label) {
     }
   });
 }
+async function review() {
+  const hash = await digest("briefing.pptx");
+  await open("briefing.pptx",3);
+  await selectTitle("城市绿道客流观察");
+  await viewer.locator(".quote-action").click();
+  assert.equal(await viewer.locator("#quote").innerText(), "城市绿道客流观察");
+  await viewer.locator("#category").selectOption("修改");
+  await viewer.locator("#comment").fill("标题中补充观察时间。");
+  await click("save");
+  const notes = viewer.locator(".review-note");
+  await notes.first().waitFor({timeout:3000}).catch(async () => {
+    throw Error("保存失败 " + await viewer.locator("#review-feedback").textContent());
+  });
+  await viewer.locator(".text-mark").first().waitFor();
+  await jump(2);
+  await click("region");
+  const chart = await viewer.locator(".slide").nth(1).locator("img").first().boundingBox();
+  await page.mouse.move(chart.x + 3, chart.y + 3);
+  await page.mouse.down();
+  await page.mouse.move(chart.x + chart.width - 4, chart.y + chart.height - 3, {steps:6});
+  await page.mouse.up();
+  await viewer.locator("#category").selectOption("核实");
+  await viewer.locator("#comment").fill("核对南园的客流量和第 3 页表格是否一致。");
+  await click("save");
+  await notes.nth(1).waitFor();
+  await viewer.locator(".box-mark").waitFor();
+  await snapshot("review");
+  await click("handoff");
+  const preview = page.getByTestId("review-preview");
+  await preview.waitFor();
+  const text = await preview.innerText();
+  assert.ok(text.includes(hash) && text.includes("城市绿道客流观察") && text.includes("区域") && text.includes("核对南园"));
+  assert.equal(await page.locator('[data-testid^="review-append-"]').count(),0);
+  await page.keyboard.press("Escape");
+  await preview.waitFor({state:"hidden"});
+  await fileRow("report.docx").click();
+  await viewer.locator(".layout-page").first().waitFor();
+  await click("review");
+  assert.equal(await notes.count(),0);
+  await click("hide-review");
+  await selectTitle("城市绿道客流观察报告");
+  await viewer.locator(".quote-action").click();
+  await viewer.locator("#comment").fill("核实标题");
+  await click("save");
+  await notes.first().waitFor();
+  await viewer.locator(".text-mark").first().waitFor();
+  const noteAction = name => notes.getByRole("button",{name,exact:true}).click();
+  await noteAction("编辑");
+  await viewer.locator("#comment").fill("标题应包含调查日期");
+  assert.ok(await viewer.locator("#handoff").isDisabled());
+  await click("save");
+  await notes.getByText("标题应包含调查日期").waitFor();
+  await noteAction("解决");
+  await notes.getByText("重新打开").waitFor();
+  assert.ok(await viewer.locator("#handoff").isDisabled());
+  await noteAction("重新打开");
+  await notes.getByText("解决",{exact:true}).waitFor();
+  await noteAction("删除");
+  await noteAction("确认删除");
+  await notes.first().waitFor({state:"detached"});
+  await fileRow("briefing.pptx").click();
+  await viewer.locator(".slide").first().waitFor();
+  await click("review");
+  await notes.nth(1).waitFor();
+  assert.equal(hash, await digest("briefing.pptx"));
+  return "选文、区域、编辑、解决、重开、删除、交接预览、重开恢复、跨文件隔离、源文件哈希未变";
+}
+async function compareWord() {
+  const file = source("versions.docx");
+  const revised = await readFile(source("revised.docx"));
+  await open("versions.docx",3);
+  await writeFile(file,revised);
+  const diff = viewer.locator("#text-diff");
+  await viewer.locator("#review").filter({hasText:"已更新"}).waitFor();
+  await click("review");
+  await diff.getByText("早高峰",{exact:true}).waitFor();
+  assert.ok((await diff.locator(".after").allTextContents()).some(t=>t.includes("129")));
+  assert.ok((await diff.locator(".before").allTextContents()).some(t=>t.includes("124")));
+  assert.equal(await diff.locator(".after").count(),3);
+  await snapshot("changes");
+  const upload = diff.locator("input");
+  await upload.setInputFiles(source("corrupt.docx"));
+  await diff.getByText(/旧版 DOCX 无法打开/).waitFor();
+  await upload.setInputFiles(source("report.docx"));
+  await diff.getByText(/report.docx.*3 处文字变化/).waitFor();
+  await diff.locator(".after button").last().click();
+  await until(async () => await current() !== "1","jump to new paragraph");
+  assert.deepEqual(await readFile(file),Buffer.from(revised));
+  return "热重载、本机旧版对比、损坏旧版、正文与表格、定位新版页，源文件无写入";
+}
+
 async function reload() {
   const file = source("reload.pdf");
   await copyFile(source("paper.pdf"), file);
   await open("reload.pdf", 3);
   await resetZoom();
   await jump(2);
+  await click("review");
+  await click("new-page");
+  await viewer.locator("#comment").fill("复核本页");
+  await click("save");
+  await viewer.locator(".review-note").waitFor();
+  await click("hide-review");
   await writeFile(file, "");
   await panel.getByText(/文件为空/).waitFor();
   assert.equal(await total(), "3");
@@ -237,10 +340,20 @@ async function reload() {
   const ms = Math.round(performance.now() - start);
   assert.equal(await zoom(), "100%");
   assert.equal(await current(), "2");
+  await click("review");
+  assert.equal(await viewer.locator("#state").innerText(), "待复核");
+  assert.ok(await viewer.locator("#handoff").isDisabled());
+  await click("hide-review");
   await unlink(file);
   await panel.getByText(/文件已删除/).waitFor();
   await replace("paper.pdf");
   await until(async () => await total() === "3", "recreated file");
+  await click("review");
+  await viewer.getByRole("button",{name:"解决",exact:true}).click();
+  await until(async () => await viewer.locator("#approve").isEnabled(), "review allowed");
+  await click("approve");
+  await until(async () => await viewer.locator("#state").innerText()==="已审阅", "version reviewed");
+  await click("hide-review");
   return { rapidReplaceMs: ms, page: await current(), zoom: await zoom() };
 }
 
@@ -292,6 +405,56 @@ try {
     assert.ok((await text()).includes("城市绿道客流观察报告"));
     assert.equal(await viewer.locator(".pdfViewer").count(), 0);
   });
+  await check("PPTX", async () => {
+    await page.setViewportSize({ width: 1344, height: 740 });
+    try {
+      const state = await open("briefing.pptx", 3);
+      const slide = n => viewer.locator(`.slide[data-page-number="${n}"]`);
+      const title = "城市绿道客流观察";
+      await slide(1).getByText(title, { exact: true }).first().waitFor();
+      await snapshot("briefing-1");
+      await check("briefing selection", () => copyTitle(title));
+      await check("briefing search", async () => {
+        const counts = [await search("检查"), await search("FIELD")];
+        for (const count of counts) assert.match(count, /^1\s*\/\s*3$/);
+        return counts;
+      });
+      await check("briefing zoom and fit", async () => {
+        await resetZoom();
+        await magnify();
+        await click("fit");
+        await until(async () => await zoom() === state.zoom, "slide fit");
+        return state.zoom;
+      });
+      await jump(2);
+      await slide(2).getByText("四处入口的客流量", { exact: true }).first().waitFor();
+      await snapshot("briefing-2");
+      await check("briefing embedded chart", async () => {
+        const image = slide(2).locator("img, svg image").first();
+        await image.waitFor();
+        const box = await image.boundingBox();
+        assert.ok(box.width > 300 && Math.abs(box.width / box.height - 1200 / 370) < 0.05);
+        if (await image.evaluate(el => el instanceof HTMLImageElement))
+          assert.equal(await image.evaluate(el => el.naturalWidth), 1200);
+      });
+      await jump(3);
+      await slide(3).getByText("现场检查记录", { exact: true }).first().waitFor();
+      await snapshot("briefing-3");
+      const rows = slide(3).locator("table tr");
+      assert.equal(await rows.count(), 5);
+      const cells = (await rows.nth(2).locator("td").allTextContents()).map(s => s.trim());
+      assert.deepEqual(cells, ["南园", "124", "13", "待复核"]);
+      return { tableRow: cells };
+    } finally {
+      await page.setViewportSize({ width: 1344, height: 1368 });
+    }
+  });
+  await check("corrupt.pptx", async () => {
+    await open("corrupt.pptx", 0);
+    return panel.getByText(/损坏|无效|不完整|缺少正文/).first().innerText();
+  });
+  await check("review and handoff",review);
+  await check("Word text changes",compareWord);
   await check("complex", async () => {
     await open("complex.docx", -1);
     await resetZoom();

@@ -1,44 +1,58 @@
 {
   "browser": "152.0.7977.169",
-  "workers": 8,
+  "workers": 11,
   "files": {
     "report.docx": {
-      "readyMs": 1602,
+      "readyMs": 1451,
       "pages": "3",
       "zoom": "123%",
       "chunks": 1,
       "unchanged": true
     },
     "paper.pdf": {
-      "readyMs": 944,
+      "readyMs": 943,
       "pages": "3",
       "zoom": "127%",
       "chunks": 1,
       "unchanged": true
     },
+    "briefing.pptx": {
+      "readyMs": 555,
+      "pages": "3",
+      "zoom": "77%",
+      "chunks": 1,
+      "unchanged": true
+    },
+    "versions.docx": {
+      "readyMs": 685,
+      "pages": "3",
+      "zoom": "123%",
+      "chunks": 1,
+      "unchanged": true
+    },
     "complex.docx": {
-      "readyMs": 642,
+      "readyMs": 622,
       "pages": "5",
       "zoom": "123%",
       "chunks": 1,
       "unchanged": true
     },
     "scan.pdf": {
-      "readyMs": 1217,
+      "readyMs": 1213,
       "pages": "3",
       "zoom": "127%",
       "chunks": 12,
       "unchanged": true
     },
     "long.pdf": {
-      "readyMs": 943,
+      "readyMs": 897,
       "pages": "120",
       "zoom": "127%",
       "chunks": 1,
       "unchanged": true
     },
     "reload.pdf": {
-      "readyMs": 918,
+      "readyMs": 953,
       "pages": "3",
       "zoom": "127%",
       "chunks": 1,
@@ -124,6 +138,55 @@
       "ok": true
     },
     {
+      "name": "briefing selection",
+      "ok": true,
+      "details": "Mouse selection and keyboard copy/paste into the viewer search box"
+    },
+    {
+      "name": "briefing search",
+      "ok": true,
+      "details": [
+        "1 / 3",
+        "1 / 3"
+      ]
+    },
+    {
+      "name": "briefing zoom and fit",
+      "ok": true,
+      "details": "77%"
+    },
+    {
+      "name": "briefing embedded chart",
+      "ok": true
+    },
+    {
+      "name": "PPTX",
+      "ok": true,
+      "details": {
+        "tableRow": [
+          "南园",
+          "124",
+          "13",
+          "待复核"
+        ]
+      }
+    },
+    {
+      "name": "corrupt.pptx",
+      "ok": true,
+      "details": "文件损坏或格式不支持，请检查文件后重试"
+    },
+    {
+      "name": "review and handoff",
+      "ok": true,
+      "details": "选文、区域、编辑、解决、重开、删除、交接预览、重开恢复、跨文件隔离、源文件哈希未变"
+    },
+    {
+      "name": "Word text changes",
+      "ok": true,
+      "details": "热重载、本机旧版对比、损坏旧版、正文与表格、定位新版页，源文件无写入"
+    },
+    {
       "name": "complex",
       "ok": true,
       "details": {
@@ -162,11 +225,11 @@
       "name": "empty, rapid replacement, delete and recreate",
       "ok": true,
       "details": {
-        "rapidReplaceMs": 633,
+        "rapidReplaceMs": 580,
         "page": "2",
         "zoom": "100%"
       }
     }
   ],
-  "peakHostJsHeapMiB": 349
+  "peakHostJsHeapMiB": 310
 }

@@ -2,48 +2,10 @@ import { DocxEditor } from "@eigenpal/docx-editor-react";
 import { setGoogleFontsEnabled } from "@eigenpal/docx-editor-core";
 import "@eigenpal/docx-editor-react/styles.css";
 import { createRoot } from "react-dom/client";
-import { Unzip, UnzipInflate, unzipSync } from "fflate";
+import { checkArchive } from "./archive";
+import { renderAllPagesNow } from "@eigenpal/docx-editor-core/layout-painter";
 import { boot, ReaderError } from "./shell";
 setGoogleFontsEnabled(false);
-
-// Check both the declared and actual inflated lengths before invoking EigenPal.
-function checkArchive(bytes: Uint8Array) {
-  if (bytes[0] === 0xd0 && bytes[1] === 0xcf)
-    throw new ReaderError("文件可能已加密或是旧版 DOC，请用未加密的 DOCX 副本");
-  let total = 0, declared = 0, entries = 0;
-  const limit = 96 * 1024 * 1024;
-  const tooLarge = () => new ReaderError("DOCX 解压后超过 96 MiB 或文件项过多，请精简后重试");
-  const directory = new Map<string, number>();
-  // Check the central directory without allocating uncompressed entries. It can
-  // disagree with the local headers, or still be missing during a file rewrite.
-  unzipSync(bytes, {filter(file) {
-    declared += file.originalSize;
-    if (directory.size >= 4096 || declared > limit) throw tooLarge();
-    if (directory.has(file.name)) throw new ReaderError("DOCX 包含重复文件项，请检查文件");
-    directory.set(file.name, file.originalSize);
-    return false;
-  }});
-  if (!directory.has("word/document.xml")) throw new ReaderError("DOCX 缺少正文，请检查文件是否完整");
-  const unzip = new Unzip(file => {
-    const expected = directory.get(file.name);
-    if (expected === undefined || ++entries > 4096) throw Error("Invalid ZIP directory");
-    if (file.name.endsWith("vbaProject.bin")) throw new ReaderError("不支持包含宏的 Word 文档");
-    let size = 0;
-    file.ondata = (err, chunk, final) => {
-      if (err) throw err;
-      total += chunk.byteLength;
-      size += chunk.byteLength;
-      if (total > limit) throw tooLarge();
-      if (size > expected || (final && size !== expected)) throw Error("Invalid ZIP length");
-      if (final) directory.delete(file.name);
-    };
-    file.start();
-  });
-  unzip.register(UnzipInflate);
-  for (let i = 0; i < bytes.length; i += 8192)
-    unzip.push(bytes.subarray(i, i + 8192), i + 8192 >= bytes.length);
-  if (directory.size) throw new ReaderError("DOCX 不完整，请等待写入完成后重试");
-}
 
 function searchPages(pages: HTMLElement[], query: string) {
   const matches: Range[] = [];
@@ -71,35 +33,68 @@ function searchPages(pages: HTMLElement[], query: string) {
   return matches;
 }
 
-boot("DOCX", async (bytes, ui, saved) => {
+async function renderPages(bytes: Uint8Array, node: HTMLElement, signal: AbortSignal) {
   checkArchive(bytes);
-  const {node, signal} = ui;
   const stage = document.createElement("div");
   stage.style.height = "100%";
   node.append(stage);
-  const pages = await new Promise<HTMLElement[]>((resolve, reject) => {
+  let cleanup = () => {};
+  return new Promise<HTMLElement[]>((resolve, reject) => {
     const root = createRoot(stage, { onUncaughtError: reject });
-    signal.addEventListener("abort", () => { root.unmount(); reject(signal.reason); });
+    const cancel = () => reject(signal.reason);
+    signal.addEventListener("abort", cancel, { once: true });
+    let frame = 0;
     const observer = new MutationObserver(() => {
       if (!stage.querySelector(".layout-page")) return;
       observer.disconnect();
-      requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
         if (signal.aborted) return;
-        // Snapshot the painted pages without the editor event handlers or hidden editable model.
-        const result = Array.from(stage.querySelectorAll(".layout-page"), p => p.cloneNode(true) as HTMLElement);
-        if (result.length) resolve(result);
-        else reject(Error("layout"));
-        root.unmount();
-        stage.remove();
+        try {
+          // EigenPal virtualizes long documents. Populate the shells and clone
+          // synchronously, before its viewport observer can clear distant pages.
+          const container = stage.querySelector(".layout-page")?.parentElement;
+          if (!container) throw Error("layout");
+          renderAllPagesNow(container);
+          const sheets = container.querySelectorAll<HTMLElement>(":scope > .layout-page");
+          resolve(Array.from(sheets, sheet => {
+            // Even a deliberately blank page has a content wrapper.
+            if (!sheet.querySelector(".layout-page-content"))
+              throw new ReaderError("Word 分页未完成，请重新加载");
+            return sheet.cloneNode(true) as HTMLElement;
+          }));
+        } catch (error) {
+          reject(error);
+        }
       });
     });
+    const timeout = setTimeout(() => reject(new ReaderError("Word 排版超时，请稍后重试")), 60000);
+    cleanup = () => {
+      clearTimeout(timeout);
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      signal.removeEventListener("abort", cancel);
+      root.unmount();
+      stage.remove();
+    };
     observer.observe(stage, { subtree: true, childList: true });
-    signal.addEventListener("abort", () => observer.disconnect());
     root.render(<DocxEditor documentBuffer={bytes} readOnly mode="viewing" colorMode="light"
       showToolbar={false} showFileOpen={false} showRuler={false} showHelpMenu={false}
       showZoomControl={false} showOutlineButton={false} documentNameEditable={false}
       disableFindReplaceShortcuts onError={reject} />);
-  });
+  }).finally(() => cleanup());
+}
+
+// Preserve cell and paragraph boundaries, but skip repeating page furniture.
+function paragraphs(pages: HTMLElement[]) {
+  return pages.flatMap((page, i) =>
+    Array.from(page.querySelectorAll(".layout-page-content .layout-paragraph"))
+      .map(p => ({page: i + 1, text: p.textContent?.trim() || ""}))
+      .filter(p => p.text));
+}
+
+boot("DOCX", async (bytes, ui, saved) => {
+  const {node, signal} = ui;
+  const pages = await renderPages(bytes, node, signal);
   signal.throwIfAborted();
   const scroll = document.createElement("div");
   scroll.className = "word-scroll";
@@ -112,8 +107,13 @@ boot("DOCX", async (bytes, ui, saved) => {
   let zoom = saved.zoom, factor = 1, page = Math.min(saved.page, pages.length);
   const update = () => {
     const y = scroll.getBoundingClientRect().top + Math.min(scroll.clientHeight * .35, pages[0].getBoundingClientRect().height * .5);
-    let i = pages.findIndex(p => p.getBoundingClientRect().bottom > y);
-    page = i < 0 ? pages.length : i + 1;
+    let lo = 0, hi = pages.length - 1;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (pages[mid].getBoundingClientRect().bottom > y) hi = mid;
+      else lo = mid + 1;
+    }
+    page = lo + 1;
     ui.update(page, pages.length, factor, zoom === "fit");
   };
   const position = () => {
@@ -143,6 +143,19 @@ boot("DOCX", async (bytes, ui, saved) => {
   signal.addEventListener("abort", () => { resize.disconnect(); clear(); });
   return {
     jump, scale, position,
+    word: {
+      current: () => paragraphs(pages),
+      async read(bytes) {
+        const temp = document.createElement("div");
+        temp.className = "reader pending";
+        document.body.append(temp);
+        try {
+          return paragraphs(await renderPages(bytes, temp, signal));
+        } finally {
+          temp.remove();
+        }
+      },
+    },
     find(query, direction) {
       clear();
       if (previous !== query) {
@@ -165,6 +178,9 @@ boot("DOCX", async (bytes, ui, saved) => {
       const rect = range.getBoundingClientRect();
       scroll.scrollTop += rect.top - scroll.getBoundingClientRect().top - scroll.clientHeight / 3;
       if (rect.right > scroll.clientWidth || rect.left < 0) scroll.scrollLeft += rect.left - 40;
+      // Closing the search bar can resize the viewport before the next scroll
+      // event. Capture the new page now so fit-to-width anchors to this hit.
+      update();
     },
   };
 });

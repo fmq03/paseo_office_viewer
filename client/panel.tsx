@@ -5,13 +5,16 @@ import { Pressable, Text, View } from "react-native";
 import { PluginFileDeletedError, type PluginFilePanelProps } from "@getpaseo/plugin/client";
 import { HtmlFrame, type HtmlFrameHandle } from "@getpaseo/plugin/client/ui";
 import { maxSize, sender } from "../shared/transfer";
-import { pdf, docx } from "./generated/readers";
+import { pdf, docx, pptx } from "./generated/readers";
+import { reviewStore, digest } from "./reviews";
+import { formatReview } from "../shared/review";
+import { ReviewHandoff } from "./handoff";
 
 export function OfficePanel(props: PluginFilePanelProps) {
-  return <Panel key={props.file.path} {...props} />;
+  return <Panel key={JSON.stringify([props.host.id,props.workspaceId,props.file.path])} {...props} />;
 }
 
-function Panel({ file, theme }: PluginFilePanelProps) {
+function Panel({ file, theme, host, workspaceId }: PluginFilePanelProps) {
   const frame = useRef<HtmlFrameHandle>(null);
   const [ready, setReady] = useState(0);
   const [mount, setMount] = useState(0);
@@ -23,7 +26,12 @@ function Panel({ file, theme }: PluginFilePanelProps) {
   const retry = useRef(() => {});
   const timeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const colors = theme.colors;
-  const html = useMemo(() => strFromU8(gunzipSync(toByteArray(file.extension === "pdf" ? pdf : docx))), [file]);
+  const html = useMemo(() => strFromU8(gunzipSync(toByteArray(
+    file.extension === "pdf" ? pdf : file.extension === "pptx" ? pptx : docx
+  ))), [file]);
+  const reviews = useMemo(() => reviewStore(host.id, workspaceId, file.path), [host.id, workspaceId, file.path]);
+  const [message, preview] = useState("");
+  const version = useRef("");
   function fail(message: string, restart = false) {
     clearTimeout(timeout.current);
     transfer.current = null;
@@ -51,6 +59,7 @@ function Panel({ file, theme }: PluginFilePanelProps) {
       clearTimeout(timer);
       clearTimeout(timeout.current);
       const id = ++revision.current;
+      preview("");
       transfer.current = null;
       frame.current?.postMessage({ type: "cancel", id });
       if (deleted) return fail("文件已删除，恢复后会自动刷新");
@@ -64,9 +73,10 @@ function Panel({ file, theme }: PluginFilePanelProps) {
           if (id !== revision.current) return;
           if (bytes.length === 0) return fail("文件为空或尚未写完，请稍后重试");
           if (bytes.length > maxSize) return fail("文件超过 64 MiB，请拆分后打开");
+          version.current = digest(bytes);
           transfer.current = sender(bytes, id);
           setStatus("正在加载文档…");
-          frame.current?.postMessage({ type: "start", id, size: bytes.length });
+          frame.current?.postMessage({ type: "start", id, size: bytes.length, version: version.current });
         } catch (e) {
           if (id === revision.current) fail(e instanceof PluginFileDeletedError
             ? "文件已删除，恢复后会自动刷新" : "读取失败，请检查主机连接和文件权限");
@@ -87,9 +97,20 @@ function Panel({ file, theme }: PluginFilePanelProps) {
 
   function receive(value: unknown) {
     if (!value || typeof value !== "object") return;
-    const m = value as { type: string; id: number; index: number; reason: string };
+    const m = value as { type: string; id: number; index: number; reason: string; data: unknown };
     if (m.type === "ready") return setReady(n => n + 1);
     if (m.id !== revision.current) return;
+    if (m.type === "review-save") {
+      const result = reviews.save(m.data);
+      frame.current?.postMessage({ type: "review-result", id: m.id, ...result });
+      return;
+    }
+    if (m.type === "review-preview") {
+      const latest = reviews.load();
+      frame.current?.postMessage({ type: "review-load", id: m.id, ...latest });
+      if (!latest.error) preview(formatReview(file.path, latest.data, version.current));
+      return;
+    }
     if (m.type === "error" && typeof m.reason === "string") return fail(m.reason.slice(0, 160));
     if (m.type === "ack") {
       const next = transfer.current?.(m.index);
@@ -100,6 +121,7 @@ function Panel({ file, theme }: PluginFilePanelProps) {
     }
     if (m.type === "shown") {
       clearTimeout(timeout.current);
+      frame.current?.postMessage({ type: "review-load", id: m.id, ...reviews.load() });
       setStatus("");
       setError("");
     }
@@ -120,5 +142,7 @@ function Panel({ file, theme }: PluginFilePanelProps) {
     <HtmlFrame key={mount} testID="office-reader" ref={frame} fill
       html={html}
       onMessage={receive} onError={event => fail("阅读器运行失败（" + event.type + "），请重试", true)} />
+    {!!message && <ReviewHandoff hostId={host.id} workspaceId={workspaceId} theme={theme}
+      message={message} onClose={() => preview("")} />}
   </View>;
 }

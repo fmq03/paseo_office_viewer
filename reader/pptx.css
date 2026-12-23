@@ -1,0 +1,28 @@
+.pptx-scroll {
+  position:absolute;
+  inset:0;
+  overflow:auto;
+  overflow-anchor:none;
+  scrollbar-gutter:stable;
+}
+.pptx-stage { padding:0 12px; }
+.pptx-stage .flyfish-pptx-scale-box {
+  max-width:none;
+  width:var(--deck-width)!important;
+  height:var(--deck-height)!important;
+}
+.pptx-stage .flyfish-pptx-content { transform:scale(var(--deck-scale, 1))!important; }
+.pptx-stage .flyfish-pptx-content .slide {
+  margin-bottom:18px;
+  color:#151515;
+  box-shadow:0 1px 5px #17213130;
+}
+.pptx-stage .slide :is(img,svg,canvas) { pointer-events:none; }
+.pptx-stage .slide :is(.text-block,td,.slide-prgrph) { user-select:text; cursor:text; }
+.pptx-stage [data-file-viewer-missing-capability="pptx-charts"] {
+  display:grid;
+  place-items:center;
+  background:#fff1d8;
+  color:#763800;
+  font:16px system-ui,sans-serif;
+}

@@ -2,7 +2,7 @@
 
 2026-12-23 在 WSL2 Ubuntu 20.04.6 x86_64 中，使用 [Paseo 0.22.2 官方发行包](https://github.com/getpaseo/paseo/releases/tag/v0.22.2) 解包后的 Electron 桌面应用和同版本独立守护程序。桌面应用通过 `paseo://app/` 打开工作区，文件树及预览标签均由应用提供。Electron 44.12.2 内置 Chromium 152.0.7977.169。测试采用 Xvfb 和临时用户目录，关闭 GPU 加速。Windows 客户端未测试。
 
-本轮 21 项检查全部通过。普通 Word 的三处页脚分别显示第 1、2、3 页，均为共 3 页。普通报告首次显示用时 1602 毫秒，双栏 PDF 为 944 毫秒。扫描件分 12 块传输。120 页 PDF 跳到末页后，页面内共保留 4 个画布。连续替换文件后用时 633 毫秒显示最终版本，删后重建仍保留第 2 页和 100% 缩放。整轮测试中，宿主页面 JavaScript 堆的采样峰值为 349 MiB。
+本轮 29 项检查全部通过。普通 Word 的三处页脚分别显示第 1、2、3 页，均为共 3 页。普通报告首次显示用时 1451 毫秒，双栏 PDF 为 943 毫秒，三张幻灯片为 555 毫秒。扫描件分 12 块传输。120 页 PDF 跳到末页后，页面内共保留 4 个画布。连续替换文件后用时 580 毫秒显示最终版本，删后重建仍保留第 2 页和 100% 缩放。整轮测试中，宿主页面 JavaScript 堆的采样峰值为 310 MiB。
 
 ## 如何复测
 
@@ -25,6 +25,8 @@ PASEO_DESKTOP_BIN="$tmp/app/opt/Paseo/Paseo" xvfb-run -a -s "-screen 0 1600x1000
 | --- | --- |
 | 普通 Word 手动分页、页脚、图表、简单表格 | [第 1 页](../evidence/desktop-report-1.png) · [第 3 页](../evidence/desktop-report-3.png) · [窄分栏](../evidence/desktop-report-narrow.png) |
 | 双栏 PDF 的文本层、放大与页面切换 | [第 1 页](../evidence/desktop-paper-1.png) · [第 3 页](../evidence/desktop-paper-3.png) · [窄分栏](../evidence/desktop-paper-narrow.png) |
+| PPTX 中文标题、嵌入图像和原生表格 | [第 1 张](../evidence/desktop-briefing-1.png) · [第 2 张](../evidence/desktop-briefing-2.png) · [第 3 张](../evidence/desktop-briefing-3.png) |
+| 本地批注、旧版对比与新版定位 | [审阅](../evidence/desktop-review.png) · [文字对比](../evidence/desktop-changes.png) |
 | 跨页表、公式、脚注、分节 | [复杂报告首页](../evidence/desktop-complex-1.png) · [末页](../evidence/desktop-complex-last.png) |
 | 6,109,397 字节扫描 PDF | [无文字提示](../evidence/desktop-scan.png) |
 | 分块、页数、耗时、查找、复制、快速改写、异常 | [逐项结果](../evidence/desktop-results.json) |
