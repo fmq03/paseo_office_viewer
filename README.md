@@ -1,8 +1,12 @@
-# Paseo Office Viewer · 0.2.0
+# Paseo Office Viewer · 0.3.0
 
 在 Paseo 文件标签里阅读 DOCX、PDF、PPTX，标注修改位置，将意见交给 Agent。打开 [三页中文报告](samples/report.docx)、[双栏论文](samples/paper.pdf) 或 [演示文稿](samples/briefing.pptx)，搜索“检查”应分别有 4、6、3 处。自制的 [Word 修订稿](samples/revised.docx) 可以和原报告做文字对比。
 
 [使用说明](OVERVIEW.md) · [审阅、对比与交接](docs/review.md) · [验收结论和截图](docs/acceptance.md) · [样本生成与基准](docs/samples.md)
+
+**在对话里直接打开本轮改过的文档。** 文件名和“打开”进入 Paseo 文件标签，“并排”在对话旁边打开。没有变更时不显示卡片。没有独立的 Documents 面板。
+
+![本轮文档变更，包含新增的 PDF 和 PPTX 以及更新的 DOCX](evidence/web-turn.png)
 
 ## 第一次使用
 
@@ -10,6 +14,7 @@
 2. 从工作区文件树点开文件。在打开方式中选择 **Office Viewer — paseo-office-viewer** 并点 **Use**。已有默认打开方式时，用文件的打开方式菜单切换。可分别为三种扩展名记住选择。
 3. 聚焦正文后用 Ctrl / ⌘ + F 搜索，滚动或输入页码跳转。点击百分比恢复 100%。文件写入中或损坏时，若有旧版画面请留意上方提示。文档更新成功后再继续核对。
 4. 拖选文字添加批注，或点“审阅”框选图表和评论整页。“交给 Agent”可预览并追加到草稿。批注和引用以明文保存在当前浏览器站点或桌面配置中，清除站点数据会丢失。原文件保持只读。
+5. 在插件设置中选择 Office Viewer，可关闭“每轮结束后列出变更的文档”。开关对同一主机上的工作区生效。多个文档插件同时开启时可能各自生成卡片，打开文件时沿用 Paseo 的文件关联。
 
 ## 本地构建与安装
 
@@ -35,16 +40,20 @@ npm run test:frame
 npm run test:long
 npm run test:web
 npm run test:draft
+npm run test:turn
 ```
 
 - `test:frame` 在限制网络的浏览器沙箱中依次切换样本，检查中英文查找、错误时保留预览与销毁 Worker。
 - `test:long` 自制 6、8、10、20、100 页的 Word 文件，逐页检查正文和页脚，验证跨格式搜索、跳页和末页复制。
 - `test:draft` 在 Linux 或 WSL 上启动独立 Paseo，用内置模拟 Agent 检查已有草稿保留、追加内容和焦点，确认不自动发送。
+- `test:turn` 使用独立主机与模拟 Agent，在流式对话期间修改临时样本，检查卡片过滤、文件标签复用、并排阅读与多轮文件列表。
 - `test:web` 在回环地址启动独立 Paseo，使用临时工作区、全新浏览器配置和样本副本。自动化仅在测试实例中允许该插件运行。测试会使用复制粘贴，建议在独立图形会话中运行。实测结果写入 [evidence](evidence/)。
 - [Web 记录](docs/web.md) 和 [Linux 桌面记录](docs/desktop.md) 说明实际环境、入口和复测方法。截图只包含自制文件。
 
 ## 结构与数据边界
 
+- [主机入口](index.server.ts) 仅对有工作区的前台对话启用[文件信息检查](server/documents.ts)。每轮开始和结束各检查一次，读取目录项、时间戳和大小等元数据。卡片向当前对话提供相对路径、大小和新增或更新状态。不会将文档正文、批注或绝对路径写入卡片。脚本生成和未加入 Git 的文档同样可见。具体限制见[回合卡片验收](docs/web.md#本轮文档变更)。
+- [卡片](client/turn-card.tsx) 调用 Paseo 的 `paseo/file` 面板。它显示点击时的现有文件，不保留历史文件副本。
 - [入口](index.client.tsx) 注册三个文件面板。[面板](client/panel.tsx) 用 `file.watch` 和 `file.readBytes()` 读取所选文件，合并短时间内的变更。64 MiB 上限在读取前后检查。远程主机仍需完整传输文件。
 - [消息协议](shared/transfer.ts) 等待 HtmlFrame 就绪后传送数据。原始块为 512 KiB，Base64 编码后逐块确认。版本号隔离过期消息。框架接收颜色、字节、版本摘要和当前文件的审阅数据。宿主处理持久化、路径和对话草稿。文件不写入标签状态。
 - [构建](scripts/build.mjs) 将浏览器代码、样式、Worker、CMaps 和标准字体打入三个独立页面，压缩到 `client/generated/readers.ts`。插件按扩展名展开对应页面，未配置资源或连接域名。Paseo 负责框架隔离，插件本身在受信任的客户端运行。

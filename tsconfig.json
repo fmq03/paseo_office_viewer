@@ -15,10 +15,13 @@
     "skipLibCheck": true,
     "noEmit": true,
     "esModuleInterop": true,
-    "allowSyntheticDefaultImports": true
+    "allowSyntheticDefaultImports": true,
+    "allowImportingTsExtensions": true
   },
   "include": [
     "index.client.tsx",
+    "index.server.ts",
+    "server",
     "client",
     "shared"
   ]

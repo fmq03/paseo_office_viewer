@@ -8,6 +8,7 @@ import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { testTurnCards } from "./turn-browser.mjs";
 
 const project = fileURLToPath(new URL("../", import.meta.url));
 execFileSync("npm", ["run", "typecheck"], { cwd: project, stdio: "inherit" });
@@ -80,7 +81,22 @@ try {
   assert.ok(host === state.serverId || host.endsWith("(" + state.serverId + ")"));
   await modal.getByTestId("plugin-execution-approval-allow").click();
   await modal.waitFor({ state: "hidden" });
-  await page.goto(origin + "/h/" + state.serverId + "/workspace/" + agent.workspaceId);
+  if (process.argv.includes("--turn-cards")) {
+    await testTurnCards({ page, cli, agent, serverId: state.serverId, project });
+  } else {
+    await testDraft({ page, cli, agent, serverId: state.serverId });
+  }
+} finally {
+  await browser?.close();
+  if (daemon?.pid && daemon.exitCode === null) {
+    daemon.kill();
+    await once(daemon, "exit");
+  }
+  rmSync(tmp, { recursive: true, force: true });
+}
+
+async function testDraft({ page, cli, agent, serverId }) {
+  await page.goto(origin + "/h/" + serverId + "/workspace/" + agent.workspaceId);
   const input = page.locator('textarea[placeholder^="Message the agent"]:visible').first();
   const draft = "保留这段原草稿 📄";
   await input.fill(draft);
@@ -106,11 +122,4 @@ try {
   assert.equal(after[0].status, "idle");
   assert.equal(after[0].lastUserMessageAt, agent.lastUserMessageAt);
   console.log("PASS: appended the exact preview to the existing draft and focused it without sending.");
-} finally {
-  await browser?.close();
-  if (daemon?.pid && daemon.exitCode === null) {
-    daemon.kill();
-    await once(daemon, "exit");
-  }
-  rmSync(tmp, { recursive: true, force: true });
 }

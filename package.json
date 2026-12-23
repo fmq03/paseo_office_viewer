@@ -1,7 +1,7 @@
 {
   "name": "paseo-office-viewer",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
@@ -21,6 +21,7 @@
     "test:frame": "node tests/frame.mjs",
     "test:long": "node tests/long-docx.mjs",
     "test:draft": "node tests/agent-draft.mjs",
+    "test:turn": "node tests/agent-draft.mjs --turn-cards",
     "test:web": "bash scripts/web.sh"
   },
   "devDependencies": {
