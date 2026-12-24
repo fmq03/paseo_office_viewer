@@ -1,4 +1,8 @@
-# Office Viewer 验收 · 2026-12-23
+# Office Viewer 验收 · 2026-12-24
+
+## 0.4.0 旧版 Office 和 Excel
+
+[Web 验收记录与截图](web.md#旧版-office-和-excel) 覆盖 DOC、PPT、XLS、XLSX 的文件树、变更卡片与预览，以及 Excel 单元格批注、模拟 Agent 草稿和变更复核。四个新增格式只验证了 Chromium 和 Paseo Web，桌面记录仍为原版三种格式。旧版 DOC 重新分页，PPT 只查看静态内容。工作簿以单元格为主，显示已存公式结果，未对原文件做重算或回写。
 
 ## 0.3.0 对话卡片
 

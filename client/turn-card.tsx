@@ -97,7 +97,7 @@ export function TurnSettings({ theme }: PluginSurfaceProps) {
   return <SettingsSection title="对话">
     <SettingsCard>
       <SettingsSwitch label="每轮结束后列出变更的文档" value={settings.values.cards}
-        hint="在本机检查工作区文件信息，列出本轮期间新增或更新的 DOCX、PDF 和 PPTX。对这台主机上的所有工作区生效。"
+        hint="在本机检查工作区文件信息，列出本轮期间新增或更新的 Word、Excel、PowerPoint 和 PDF。对这台主机上的所有工作区生效。"
         disabled={settings.saving} onValueChange={cards => void settings.save({cards}, settings.revision)} />
     </SettingsCard>
     {!!settings.saveError && <Text style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}

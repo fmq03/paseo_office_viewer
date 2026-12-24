@@ -2,6 +2,7 @@ import { compareText, type Change, type Paragraph } from "../shared/changes";
 import { maxSize } from "../shared/transfer";
 
 export type WordText = {
+  format: "doc" | "docx";
   current(): Paragraph[];
   read(bytes: Uint8Array): Promise<Paragraph[]>;
 };
@@ -12,12 +13,14 @@ export type ComparisonSnapshot = { before?: Paragraph[]; result?: Result };
 // Nothing from this view is stored with notes or included in a handoff.
 export function attachComparison(container: HTMLElement, word: WordText, jump: (n:number)=>void,
     signal: AbortSignal, snapshot?: ComparisonSnapshot) {
+  const format = word.format;
+  const label = format.toUpperCase();
   container.innerHTML = `
     <details id="text-diff">
       <summary>Word 文字对比</summary>
       <small>仅比较正文和表格文字。跨页分段可能产生误差，图片和格式请单独核对。</small>
-      <button type="button" id="choose-docx">选择本机旧版 DOCX</button>
-      <input type="file" hidden accept=".docx"/>
+      <button type="button" id="choose-${format}">选择本机旧版 ${label}</button>
+      <input type="file" hidden accept=".${format}"/>
       <div role="status"></div>
       <div class="differences"></div>
     </details>`;
@@ -65,8 +68,8 @@ export function attachComparison(container: HTMLElement, word: WordText, jump: (
     list.replaceChildren();
     result = undefined;
     section.querySelector("summary")!.textContent = "Word 文字对比";
-    if (!/\.docx$/i.test(file.name) || file.size > maxSize) {
-      status.textContent = "请选择不超过 64 MiB 的 DOCX 文件";
+    if (!file.name.toLowerCase().endsWith("." + format) || file.size > maxSize) {
+      status.textContent = `请选择不超过 64 MiB 的 ${label} 文件`;
       return;
     }
     status.textContent = "正在本机对比…";
@@ -77,7 +80,7 @@ export function attachComparison(container: HTMLElement, word: WordText, jump: (
       const before = await word.read(bytes);
       if (!signal.aborted) display({ ...compareText(before,word.current()), label: file.name });
     } catch {
-      status.textContent = "旧版 DOCX 无法打开，请检查是否损坏、加密或超出大小限制。";
+      status.textContent = `旧版 ${label} 无法打开，请检查是否损坏、加密或超出大小限制。`;
     } finally {
       choose.disabled = false;
     }

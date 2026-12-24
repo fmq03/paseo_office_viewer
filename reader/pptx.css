@@ -6,13 +6,13 @@
   scrollbar-gutter:stable;
 }
 .pptx-stage { padding:0 12px; }
-.pptx-stage .flyfish-pptx-scale-box {
+.pptx-stage .deck-box {
   max-width:none;
   width:var(--deck-width)!important;
   height:var(--deck-height)!important;
 }
-.pptx-stage .flyfish-pptx-content { transform:scale(var(--deck-scale, 1))!important; }
-.pptx-stage .flyfish-pptx-content .slide {
+.pptx-stage .deck-content { transform:scale(var(--deck-scale, 1))!important; }
+.pptx-stage .deck-content .slide {
   margin-bottom:18px;
   color:#151515;
   box-shadow:0 1px 5px #17213130;
@@ -26,3 +26,9 @@
   color:#763800;
   font:16px system-ui,sans-serif;
 }
+.pptx-stage .ppt-legacy { position:relative; margin:0 auto; overflow:hidden; }
+.ppt-legacy .deck-content { position:absolute; top:0; left:0; transform-origin:top left; }
+.ppt-legacy .slide { background:white; overflow:hidden; }
+.ppt-legacy .slide > svg { display:block; width:100%; height:100%; }
+.ppt-legacy .slide text { user-select:text; cursor:text; pointer-events:auto; }
+.ppt-legacy .slide [aria-hidden="true"] { user-select:none; pointer-events:none; }

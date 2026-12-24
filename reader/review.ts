@@ -55,6 +55,8 @@ export function attachReview(host: HTMLElement, ui: Surface, controls: Controls,
     </div>`;
   node.after(panel);
   const get = <T extends HTMLElement = HTMLButtonElement>(key: string) => panel.querySelector<T>("#"+key)!;
+  const cellNote = node.querySelector<HTMLButtonElement>("#sheet-note");
+  if (controls.cells) get("new-page").textContent = "评整表";
   const overlay = document.createElement("div");
   overlay.className = "review-overlay";
   node.append(overlay);
@@ -85,7 +87,7 @@ export function attachReview(host: HTMLElement, ui: Surface, controls: Controls,
   function setDrawing(value: boolean) {
     drawing = value;
     overlay.classList.toggle("drawing", value);
-    get("region").textContent = value ? "取消框选" : "框选区域";
+    get("region").textContent = controls.cells ? "批注选区" : value ? "取消框选" : "框选区域";
     if (value) {
       marker.hidden = true;
       hint("在页面上拖动鼠标框选要修改的位置");
@@ -114,7 +116,7 @@ export function attachReview(host: HTMLElement, ui: Surface, controls: Controls,
       input.value = draft.comment;
       category.value = draft.category;
       get("location").textContent = (draft.version === version ? "" : "旧版 · ") +
-        "第 " + draft.page + " 页 · " + describeAnchor(draft);
+        (draft.sheet ? "" : "第 " + draft.page + " 页 · ") + describeAnchor(draft);
       get("quote").textContent = draft.quote;
       get("quote").hidden = !draft.quote;
       get("save").disabled = !input.value.trim();
@@ -127,6 +129,7 @@ export function attachReview(host: HTMLElement, ui: Surface, controls: Controls,
     const busy = frozen || saving;
     const editing = busy || !!draft;
     get("new-page").disabled = get("region").disabled = editing;
+    if (cellNote) cellNote.disabled = editing;
     get("save").disabled = busy || !input.value.trim();
     get("discard").disabled = input.disabled = category.disabled = busy;
     for (const button of panel.querySelectorAll<HTMLButtonElement>("#notes .note-buttons button"))
@@ -149,6 +152,7 @@ export function attachReview(host: HTMLElement, ui: Surface, controls: Controls,
     const count = pending.length + stale;
     get("state").textContent = status;
     toggle.hidden = false;
+    if (cellNote) cellNote.hidden = false;
     toggle.textContent = (changed ? "已更新" : status === "未审阅" ? "审阅" : status) + (count ? " · "+count : "");
     toggle.title = "审阅 · " + status;
     get("handoff").textContent = pending.length ? "交给 Agent · " + pending.length : "交给 Agent";
@@ -157,14 +161,16 @@ export function attachReview(host: HTMLElement, ui: Surface, controls: Controls,
     const list = get<HTMLElement>("notes");
     list.replaceChildren();
     if (!state.notes.length) {
-      list.textContent = "选中文字添加批注，也可以框选图表或评论整页。";
+      list.textContent = controls.cells ? "点选单元格或拖选范围，再点「批注选区」。也可以在左上角输入 B3:D5。" :
+        "选中文字添加批注，也可以框选图表或评论整页。";
     }
     for (const n of [...state.notes].sort((a,b) => Number(a.resolved)-Number(b.resolved) || a.page-b.page)) {
       const row = document.createElement("div");
       row.className = "review-note" + (n.resolved ? " resolved" : "");
       const outdated = n.version !== version;
-      const title = action([outdated ? "旧版" : "", "第 "+n.page+" 页", n.category,
+      const title = action([outdated ? "旧版" : "", n.sheet ? describeAnchor(n) : "第 "+n.page+" 页", n.category,
         n.resolved ? "已解决" : ""].filter(Boolean).join(" · "), () => {
+        if (n.sheet && controls.cells) return controls.cells.reveal(n);
         controls.jump(n.page);
         const region = n.boxes[0];
         if (region) requestAnimationFrame(() => {
@@ -219,8 +225,11 @@ export function attachReview(host: HTMLElement, ui: Surface, controls: Controls,
     save({reviewed: "", notes: [...state.notes.filter(n => n.id !== note.id), note]});
   };
   get("discard").onclick = () => { draft = undefined; showDraft(); refreshList(); };
-  get("new-page").onclick = () => begin({ page: controls.position().page, quote:"", boxes:[] });
-  get("region").onclick = () => setDrawing(!drawing);
+  get("new-page").onclick = () => begin(controls.cells?.anchor(true) ??
+    { page: controls.position().page, quote:"", boxes:[] });
+  get("region").onclick = () => controls.cells ? begin(controls.cells.anchor(false)) : setDrawing(!drawing);
+  if (cellNote) cellNote.onclick = get("region").onclick;
+  setDrawing(false);
   get("hide-review").onclick = () => setOpen(false);
   toggle.onclick = () => {
     setOpen(panel.hidden);
@@ -304,6 +313,7 @@ export function attachReview(host: HTMLElement, ui: Surface, controls: Controls,
       overlay.replaceChildren();
       const visible: Anchor[] = state.notes.filter(n => !n.resolved && n.version === version && n.id !== draft?.id);
       if (draft?.version === version) visible.push(draft);
+      if (controls.cells) return controls.cells.mark(visible);
       if (drag) visible.push(drag);
       if (!visible.length) return;
       const sheets = pages(), origin = node.getBoundingClientRect();

@@ -1,8 +1,8 @@
 import { Unzip, UnzipInflate, unzipSync } from "fflate";
-import { ReaderError } from "./shell";
+import { ReaderError } from "./errors";
 
 // Check both declared and actual inflated lengths before parsing Office XML.
-export function checkArchive(bytes: Uint8Array, kind: "docx" | "pptx" = "docx") {
+export function checkArchive(bytes: Uint8Array, kind: "docx" | "pptx" | "xlsx" = "docx") {
   const label = kind.toUpperCase();
   if (bytes[0] === 0xd0 && bytes[1] === 0xcf)
     throw new ReaderError(`文件可能已加密或是旧版格式，请用未加密的 ${label} 副本`);
@@ -19,11 +19,11 @@ export function checkArchive(bytes: Uint8Array, kind: "docx" | "pptx" = "docx") 
     directory.set(file.name, file.originalSize);
     return false;
   }});
-  if (!directory.has(kind === "docx" ? "word/document.xml" : "ppt/presentation.xml")) throw new ReaderError(`${label} 缺少正文，请检查文件是否完整`);
+  if (!directory.has({docx:"word/document.xml", pptx:"ppt/presentation.xml", xlsx:"xl/workbook.xml"}[kind])) throw new ReaderError(`${label} 缺少正文，请检查文件是否完整`);
   const unzip = new Unzip(file => {
     const expected = directory.get(file.name);
     if (expected === undefined || ++entries > 4096) throw Error("Invalid ZIP directory");
-    if (file.name.endsWith("vbaProject.bin")) throw new ReaderError("不支持包含宏的文件");
+    if (/vbaProject\.bin$/i.test(file.name)) throw new ReaderError("不支持包含宏的文件");
     let size = 0;
     file.ondata = (err, chunk, final) => {
       if (err) throw err;

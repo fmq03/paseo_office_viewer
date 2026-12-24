@@ -1,7 +1,7 @@
 {
   "name": "paseo-office-viewer",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
@@ -19,24 +19,30 @@
     "typecheck": "tsc --noEmit && tsc -p reader",
     "test": "node --test --test-isolation=none tests/*.test.mjs",
     "test:frame": "node tests/frame.mjs",
+    "test:sheet": "node tests/sheet-frame.mjs",
     "test:width": "node tests/width.mjs",
     "test:long": "node tests/long-docx.mjs",
     "test:draft": "node tests/agent-draft.mjs",
     "test:turn": "node tests/agent-draft.mjs --turn-cards",
+    "test:formats": "node tests/agent-draft.mjs --office-formats",
     "test:source": "node tests/agent-draft.mjs --turn-cards --from-source",
     "test:web": "bash scripts/web.sh"
   },
   "dependencies": {
     "@eigenpal/docx-editor-core": "1.9.0",
     "@eigenpal/docx-editor-react": "1.9.0",
+    "@file-viewer/doc": "3.4.3",
+    "@file-viewer/ppt": "1.0.2",
     "@file-viewer/pptx": "3.4.2",
     "@noble/hashes": "2.4.0",
     "base64-js": "1.5.1",
+    "dompurify": "3.5.2",
     "esbuild": "0.25.12",
     "fflate": "0.8.2",
     "pdfjs-dist": "4.10.38",
     "react": "19.1.0",
-    "react-dom": "19.1.0"
+    "react-dom": "19.1.0",
+    "styled-exceljs": "0.21.7"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.22.2",

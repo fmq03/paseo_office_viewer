@@ -1,7 +1,7 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
-export const formats = ["pdf", "docx", "pptx"] as const;
+export const formats = ["pdf", "docx", "pptx", "doc", "ppt", "xls", "xlsx"] as const;
 export function documentFormat(path: string) {
   const lower = path.toLowerCase();
   return formats.find(format => lower.endsWith("." + format));

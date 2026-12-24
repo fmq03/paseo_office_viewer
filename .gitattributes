@@ -2,3 +2,7 @@
 *.pptx binary
 *.pdf binary
 *.png binary
+*.doc binary
+*.ppt binary
+*.xls binary
+*.xlsx binary

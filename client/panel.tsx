@@ -5,10 +5,13 @@ import { Pressable, Text, View } from "react-native";
 import { PluginFileDeletedError, type PluginFilePanelProps } from "@getpaseo/plugin/client";
 import { HtmlFrame, type HtmlFrameHandle } from "@getpaseo/plugin/client/ui";
 import { maxSize, sender } from "../shared/transfer";
-import { pdf, docx, pptx } from "./generated/readers";
+import { pdf, docx, pptx, doc, ppt, sheet } from "./generated/readers";
+import { documentFormat } from "../shared/turn";
 import { reviewStore, digest } from "./reviews";
 import { formatReview } from "../shared/review";
 import { ReviewHandoff } from "./handoff";
+
+const readers = { pdf, docx, pptx, doc, ppt, xls:sheet, xlsx:sheet };
 
 export function OfficePanel(props: PluginFilePanelProps) {
   return <Panel key={JSON.stringify([props.host.id,props.workspaceId,props.file.path])} {...props} />;
@@ -26,9 +29,10 @@ function Panel({ file, theme, host, workspaceId }: PluginFilePanelProps) {
   const retry = useRef(() => {});
   const timeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const colors = theme.colors;
-  const html = useMemo(() => strFromU8(gunzipSync(toByteArray(
-    file.extension === "pdf" ? pdf : file.extension === "pptx" ? pptx : docx
-  ))), [file]);
+  const html = useMemo(() => {
+    const format = documentFormat(file.path);
+    return format ? strFromU8(gunzipSync(toByteArray(readers[format]))) : "";
+  }, [file]);
   const reviews = useMemo(() => reviewStore(host.id, workspaceId, file.path), [host.id, workspaceId, file.path]);
   const [message, preview] = useState("");
   const version = useRef("");
@@ -126,6 +130,7 @@ function Panel({ file, theme, host, workspaceId }: PluginFilePanelProps) {
       setError("");
     }
   }
+  if (!html) return <Text style={{color: colors.foreground}}>暂不支持这种文件格式</Text>;
   if (!HtmlFrame) return <Text style={{ color: colors.foreground }}>请升级 Paseo 客户端以支持 HtmlFrame</Text>;
   return <View style={{ flex: 1, backgroundColor: colors.surface0 }}>
     {!!(error || status) && <View style={{ flexDirection: "row", padding: 10, alignItems: "center" }}>

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { chromium } from "playwright-core";
-import { docx, pdf, pptx } from "../client/generated/readers.ts";
+import { doc, docx, pdf, ppt, pptx } from "../client/generated/readers.ts";
 import { sender } from "../shared/transfer.ts";
 
 const csp = "default-src 'none';script-src 'unsafe-inline' 'unsafe-eval' blob:;style-src 'unsafe-inline';img-src data: blob:;font-src data:;connect-src 'none'";
@@ -88,7 +88,9 @@ async function check(file, html, selector, initialWidth) {
 try {
   for (const [file, html, selector] of [
     ["report.docx", docx, ".word-pages .layout-page"],
+    ["legacy.doc", doc, ".word-pages .layout-page"],
     ["paper.pdf", pdf, ".pdfViewer .page"],
+    ["legacy.ppt", ppt, ".pptx-stage .slide"],
     ["briefing.pptx", pptx, ".pptx-stage .slide"],
   ]) {
     await check(file, html, selector, 1440);

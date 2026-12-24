@@ -1,0 +1,48 @@
+.excel {
+  display:flex;flex-direction:column;background:var(--paper);color:var(--ink);
+  font:13px system-ui,sans-serif;font-variant-numeric:tabular-nums;
+}
+.excel .formula-bar,.excel .sheet-bar {display:flex;align-items:center;gap:10px;flex:none;min-width:0}
+.formula-bar {padding:5px 10px;border-bottom:1px solid var(--line)}
+.formula-bar input {
+  padding:4px 6px;border:1px solid transparent;background:transparent;color:inherit;min-width:0;
+  border-radius:4px;font:13px ui-monospace,monospace;
+}
+.formula-bar i {font:bold italic 16px Georgia,serif;color:var(--accent)}
+.formula-bar #address {width:94px;border-color:var(--line);text-align:center}
+.formula-bar #formula {flex:1}
+.excel button {font:inherit;color:inherit;cursor:pointer;border:0;background:none;flex:none}
+.excel button:hover {background:var(--hover)}
+.excel :is(button,input):focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+.formula-bar #sheet-note {color:var(--accent);background:var(--tint);border-radius:5px;padding:5px 9px;font-weight:600}
+.formula-bar #sheet-note:disabled {opacity:.55;cursor:default}
+.sheet-scroll {
+  position:relative;overflow:auto;flex:1;min-height:0;outline:none;user-select:none;
+  background:#fff;color:#1e293b;overflow-anchor:none;
+}
+.sheet-canvas {position:relative;contain:strict}
+.sheet-canvas>div {position:absolute;box-sizing:border-box}
+.sheet-cell,.sheet-axis {
+  display:flex;align-items:center;justify-content:center;white-space:pre;overflow:hidden;
+  border-right:1px solid #dfe5e9;border-bottom:1px solid #dfe5e9;
+}
+.sheet-cell {padding:0 6px;cursor:cell;font-family:Calibri,"Microsoft YaHei",sans-serif}
+.sheet-cell span {width:100%;overflow:hidden;text-overflow:ellipsis}
+.sheet-cell.sheet-match {background:#ffda63!important;color:#172131!important}
+.sheet-axis {z-index:4;background:#f1f5f7;color:#536473;font-size:12px}
+.sheet-axis.picked {background:#d9efe8;color:#075e4b;font-weight:600}
+.sheet-axis.corner {z-index:5}
+.sheet-selection,.sheet-mark {pointer-events:none;border:2px solid #068365;background:rgba(11,155,112,.07);z-index:3}
+.sheet-mark {border:2px solid #e29816;background:rgba(244,181,41,.18);z-index:2}
+.sheet-mark::after {content:"";position:absolute;top:0;right:0;border:5px solid transparent;border-top-color:#bd7600;border-right-color:#bd7600}
+.sheet-bar {border-top:1px solid var(--line);justify-content:space-between;min-height:36px;padding:0 10px}
+.sheet-tabs {display:flex;overflow:auto;min-width:0}
+.sheet-tabs button {height:36px;padding:0 16px;border-bottom:3px solid transparent;white-space:nowrap}
+.sheet-tabs button[aria-selected=true] {color:var(--accent);border-bottom-color:var(--accent);background:var(--tint);font-weight:600}
+.sheet-info {font-size:12px;opacity:.8;white-space:nowrap;max-width:45%;overflow:hidden;text-overflow:ellipsis}
+.excel+.review-panel blockquote {white-space:pre;tab-size:9;font:12px/1.6 ui-monospace,monospace}
+@media(max-width:490px){
+ .excel .formula-bar {gap:4px;padding:5px}
+ .formula-bar #address {width:76px}
+ .sheet-tabs button {padding:0 10px}
+}

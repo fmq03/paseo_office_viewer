@@ -10,6 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 import { testTurnCards } from "./turn-browser.mjs";
+import { testOfficeFormats } from "./office-formats.mjs";
 
 const project = fileURLToPath(new URL("../", import.meta.url));
 const sourceIndex = process.argv.indexOf("--from-source");
@@ -126,7 +127,10 @@ try {
   await modal.getByTestId("plugin-execution-approval-allow").click();
   await modal.waitFor({ state: "hidden" });
   if (managed) await page.goto(origin);
-  if (process.argv.includes("--turn-cards")) {
+  if (process.argv.includes("--office-formats")) {
+    await testOfficeFormats({ page, cli, agent, serverId: state.serverId, project,
+      evidence: managed ? tmp : project + "evidence" });
+  } else if (process.argv.includes("--turn-cards")) {
     await testTurnCards({ page, cli, agent, serverId: state.serverId, project,
       evidence: managed ? tmp : project + "evidence" });
   } else {

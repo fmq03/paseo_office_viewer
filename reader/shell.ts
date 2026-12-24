@@ -1,9 +1,12 @@
+import { ReaderError } from "./errors";
+export { ReaderError };
 import { receiver } from "../shared/transfer";
 import "./style.css";
 import { attachReview } from "./review";
 import type { WordText } from "./compare";
+import type { Anchor } from "../shared/review";
 
-export interface Position { zoom: number | "auto" | "fit"; page: number; offset: number }
+export interface Position { zoom: number | "auto" | "fit"; page: number; offset: number; left?: number; sheet?: string }
 
 // Work from the actual reading pane, which can shrink for splits or review.
 // Keep a readable column at intermediate sizes and fit small panes/phones.
@@ -14,6 +17,11 @@ export function pageWidth(mode: "auto" | "fit", pane: number, gutter = 0) {
 }
 export type Controls = {
   word?: WordText;
+  cells?: {
+    anchor(wholeSheet: boolean): Anchor;
+    reveal(anchor: Anchor): void;
+    mark(anchors: Anchor[]): void;
+  };
   position(): Position;
   jump(page: number): void;
   scale(zoom: Position["zoom"]): void;
@@ -198,4 +206,3 @@ export function boot(kind: string, render: Render) {
   window.addEventListener("pagehide", () => { pending?.abort(); current?.controller.abort(); });
   post({ type: "ready" });
 }
-export class ReaderError extends Error {}

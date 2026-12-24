@@ -11,6 +11,8 @@ const schema = z.object({
   notes: z.array(z.object({
     id: z.number().int().positive(), version, category: z.enum(categories),
     page: z.number().int().positive(), quote: z.string().max(800),
+    sheet: z.string().min(1).max(128).regex(/^[^\x00-\x1f]+$/).optional(),
+    range: z.string().regex(/^[A-Z]{1,3}[1-9]\d{0,6}(:[A-Z]{1,3}[1-9]\d{0,6})?$/).optional(),
     boxes: z.array(z.object({ x: percent, y: percent, w: percent, h: percent })).max(32),
     comment: z.string().trim().min(1).max(1600), resolved: z.boolean(),
   })).max(100),

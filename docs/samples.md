@@ -44,3 +44,26 @@ NOTO_SC=/usr/local/share/fonts/WindowsFonts/NotoSansSC-VF.ttf python3 scripts/sa
 python3 -m pip install python-pptx==1.0.2 XlsxWriter==3.2.0
 python3 scripts/slides-sample.py
 ```
+
+## 旧版 Office 文件和 Excel 工作簿
+
+这四份样本使用同一组虚构的绿道设施预算。DOC、PPT 和 XLS 均为 OLE 复合文档，XLSX 使用 OOXML。打开现有样本无需安装 Java 或办公软件。
+
+| 文件 | 核对方法 |
+| --- | --- |
+| [legacy.doc](../samples/legacy.doc) | 标题为“城市绿道设施更新简报”。正文中“检查”出现两次。四行两列表格含表头，三个金额依次为 960、2000、2160。表后有一张嵌入的 PNG 条形图，图下还有一段正文。 |
+| [legacy.ppt](../samples/legacy.ppt) | 两张 16∶9 幻灯片。首页标题为“三项设施共需 5,120 元”，三条矩形从上到下依次变长。第二页标题为“验收前的现场检查”，末项为“日落后逐盏检查照明范围。” |
+| [budget.xls](../samples/budget.xls)、[budget.xlsx](../samples/budget.xlsx) | 两个工作簿数据相同。每个工作表的标题合并了 `A1:D1`。“项目预算”的 `D3:D5` 是数量乘以单价，`D6` 的公式为 `SUM(D3:D5)`，合计 5,120.00 元。“执行记录”的 `A3:A5` 是 2026 年 5 月 4 日至 6 日的日期，`D5` 为“待复核”。 |
+
+测试范围批注时，在“项目预算”选中 `B3:D5` 并添加批注。切到“执行记录”后从批注返回，核对工作表名、选区和三笔金额。这两份工作簿都保存了公式结果，显示合计只能验证读取缓存值。样本未覆盖公式重算、复杂 Word 分页或幻灯片动画。
+
+### 重新生成这四份样本
+
+生成脚本 [legacy-samples.java](../scripts/legacy-samples.java) 需要 JDK 11 或更高版本，以及 Apache POI 5.4.1 的 `poi-scratchpad`、`poi-ooxml` 与它们的运行时依赖。以下命令在项目根目录运行，会覆盖上述四个同名文件。示例用 Coursier 的 `cs` 从 Maven 仓库获取依赖，首次运行需要联网。
+
+```sh
+classpath="$(cs fetch --classpath org.apache.poi:poi-scratchpad:5.4.1 org.apache.poi:poi-ooxml:5.4.1)"
+java -Djava.awt.headless=true -cp "$classpath" scripts/legacy-samples.java
+```
+
+若已将所有依赖的 JAR 放在同一目录，可跳过下载，直接用 `java -Djava.awt.headless=true -cp '/path/to/jars/*' scripts/legacy-samples.java` 离线生成。脚本会回读 DOC 的正文、表格行数和图片数，并在写入工作簿前核对合计。不同系统的默认字体可能影响 DOC 内嵌图表的字形和文件哈希。

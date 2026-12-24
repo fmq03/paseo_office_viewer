@@ -14,16 +14,29 @@ function page(color: string, content: string) {
     ${content}`);
 }
 
-export const fileIcons = {
-  docx: page("#2563CE", `
+function word(color: string) {
+  return page(color, `
     <path fill="#fff" d="M8 12h3l1.7 6.5 2-6.5h2.6l2 6.5L21 12h3l-3 10h-3l-2-6.5-2 6.5h-3Z"/>
-    <path stroke="#fff" stroke-opacity=".75" stroke-width="2" stroke-linecap="round" d="M10 25h12"/>`),
-  pptx: icon(`
+    <path stroke="#fff" stroke-opacity=".75" stroke-width="2" stroke-linecap="round" d="M10 25h12"/>`);
+}
+function presentation(color: string) {
+  return icon(`
     <path stroke="#DA571A" stroke-width="2.5" stroke-linecap="round" d="M16 23v5m-6 1 6-2 6 2"/>
-    <rect x="2" y="4" width="28" height="20" rx="3" fill="#D85416"/>
+    <rect x="2" y="4" width="28" height="20" rx="3" fill="${color}"/>
     <path fill="#fff" fill-rule="evenodd" d="M6 9h5a4 4 0 0 1 0 8H9v3H6Zm3 2.4v3.2h1.8a1.6 1.6 0 0 0 0-3.2Z"/>
     <path fill="#fff" fill-opacity=".65" d="M21 10v5h5a5 5 0 1 1-5-5Z"/>
-    <path fill="#fff" d="M22.5 8.5a5 5 0 0 1 5 5h-5Z"/>`),
+    <path fill="#fff" d="M22.5 8.5a5 5 0 0 1 5 5h-5Z"/>`);
+}
+function workbook(color: string) {
+  return page(color, `
+    <path fill="#fff" d="M8 12h4l4 5 4-5h4l-6 7 6 7h-4l-4-5-4 5H8l6-7Z"/>`);
+}
+
+// Use a darker shade for legacy formats.
+export const fileIcons = {
+  doc: word("#174A9D"), docx: word("#2563CE"),
+  ppt: presentation("#AE3F0B"), pptx: presentation("#D85416"),
+  xls: workbook("#086140"), xlsx: workbook("#108457"),
   pdf: page("#D63242", `
     <path fill="#fff" fill-rule="evenodd" d="M6 14h3.2a3 3 0 0 1 0 6H8v2.5H6Zm2 1.8v2.4h1a1.2 1.2 0 0 0 0-2.4Z
       M13 14h2.8a4.25 4.25 0 0 1 0 8.5H13Zm2 1.9v4.7h.7a2.35 2.35 0 0 0 0-4.7Z
