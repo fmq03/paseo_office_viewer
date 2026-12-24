@@ -44,14 +44,25 @@ export async function testTurnCards({ page, cli, agent, serverId, project }) {
   }
   const text = await card.innerText();
   for (const privateValue of [serverId, workspaceId, id, cwd, "/tmp/"]) assert.ok(!text.includes(privateValue));
+  async function checkIcons(size) {
+    const icons = card.getByTestId("office-turn-open").locator(`svg[width="${size}"]`);
+    await icons.first().waitFor();
+    assert.equal(await icons.count(), 3);
+    const fills = await icons.evaluateAll(nodes => nodes.map(icon =>
+      icon.querySelector("path[fill],rect[fill]")?.getAttribute("fill")));
+    assert.ok(fills.every(Boolean));
+    assert.equal(new Set(fills).size, 3, "each format uses a distinct color");
+  }
   await page.mouse.move(1, 1);
+  await checkIcons(32);
   await card.screenshot({ path: project + "evidence/web-turn.png", animations: "disabled" });
   const light = await card.evaluate(el => getComputedStyle(el).backgroundColor);
   await page.emulateMedia({colorScheme:"dark"});
-  await page.setViewportSize({width: 890, height: 960});
+  await page.setViewportSize({width: 390, height: 844});
   await page.waitForFunction(([el,color]) => getComputedStyle(el).backgroundColor !== color,
     [await card.elementHandle(),light]);
   assert.ok(await card.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await checkIcons(24);
   await card.screenshot({ path: project + "evidence/web-turn-dark.png", animations: "disabled" });
   await page.setViewportSize({width: 1660, height: 1100});
   await page.emulateMedia({colorScheme:"light"});
@@ -61,7 +72,7 @@ export async function testTurnCards({ page, cli, agent, serverId, project }) {
   const side = page.locator('[data-testid^="workspace-pane-pane_"] iframe:visible').contentFrame();
   await side.locator(".reader:not(.pending) .layout-page").filter({ hasText: "早高峰" }).first().waitFor();
   assert.ok(await card.isVisible(), "the original chat should remain visible beside Word");
-  await word.getByTestId("office-turn-open").click();
+  await word.getByTestId("office-turn-open").locator("svg").click();
   const tabs = page.getByTestId("workspace-tabs-scroll");
   assert.equal(await tabs.getByLabel("report.docx", { exact: true }).count(), 1, "reuse the file tab");
 

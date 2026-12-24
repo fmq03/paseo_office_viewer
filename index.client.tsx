@@ -1,13 +1,14 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { OfficePanel } from "./client/panel";
 import { TurnCard, TurnSettings } from "./client/turn-card";
+import { fileIcons } from "./shared/file-icons";
 import { cardKind, cardSchema, formats } from "./shared/turn";
 
 export default function contribute(client: PluginClientContext) {
   const remove = formats.map(extension => client.addFilePanel({
     id: extension,
     title: "Office Viewer",
-    icon: "FileText",
+    icon: fileIcons[extension],
     files: { extensions: [extension] },
     Component: OfficePanel,
   }));

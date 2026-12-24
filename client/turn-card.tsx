@@ -3,7 +3,8 @@ import { Pressable, Text, View } from "react-native";
 import { useSettings, useWorkspaceLayout, type PluginSurfaceProps,
   type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon, SettingsAction, SettingsCard, SettingsSection, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
-import { preferences, type CardData } from "../shared/turn";
+import { fileIcons } from "../shared/file-icons";
+import { documentFormat, preferences, type CardData } from "../shared/turn";
 
 function fileSize(bytes: number) {
   if (bytes < 1024) return bytes + " B";
@@ -43,17 +44,14 @@ export function TurnCard({ item: {data}, theme, layout }: PluginTimelineItemProp
       const last = file.path.lastIndexOf("/");
       const folder = file.path.slice(0, Math.max(0,last));
       const name = file.path.slice(last+1);
-      const ext = name.split(".").pop()!.toUpperCase();
+      const format = documentFormat(name);
       const fresh = file.status === "new";
       return <View key={file.path} testID="office-turn-row" style={{ flexDirection: "row",
         borderTopColor: colors.border, borderTopWidth: 1, alignItems: "center", paddingHorizontal: 10 }}>
         <Pressable testID="office-turn-open" accessibilityRole="button" accessibilityLabel={"打开 " + file.path}
           onPress={() => open(file.path)} style={({pressed}) => ({ flex: 1, minWidth: 0, flexDirection: "row",
             alignItems: "center", gap: 10, paddingVertical: 10, opacity: pressed ? .65 : 1 })}>
-          {!narrow && <View style={{ minWidth: 45, paddingVertical: 6, borderRadius: 6, alignItems: "center",
-            backgroundColor: colors.surface1 }}>
-            <Text style={{ fontSize: 11, fontWeight: "700", color: colors.foreground }}>{ext}</Text>
-          </View>}
+          <Icon icon={format ? fileIcons[format] : "FileText"} size={narrow ? 24 : 32} color={colors.foregroundMuted} />
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <Text numberOfLines={1} ellipsizeMode="middle" style={{ fontSize: theme.fontSize?.base ?? 14,
               fontWeight: "500", color: colors.foreground }}>{name}</Text>

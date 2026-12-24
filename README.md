@@ -4,7 +4,7 @@
 
 [使用说明](OVERVIEW.md) · [审阅、对比与交接](docs/review.md) · [验收结论和截图](docs/acceptance.md) · [样本生成与基准](docs/samples.md)
 
-**在对话里直接打开本轮改过的文档。** 文件名和“打开”进入 Paseo 文件标签，“并排”在对话旁边打开。没有变更时不显示卡片。没有独立的 Documents 面板。
+**在对话里直接打开本轮改过的文档。** 蓝色 W 代表 Word，橙色投影幕代表 PPT，红色纸页代表 PDF。点图标或文件名进入 Paseo 文件标签，点“并排”在对话旁边打开。没有变更时不显示卡片。没有独立的 Documents 面板。
 
 ![本轮文档变更，包含新增的 PDF 和 PPTX 以及更新的 DOCX](evidence/web-turn.png)
 

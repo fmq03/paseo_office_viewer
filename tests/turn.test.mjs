@@ -3,7 +3,9 @@ import { test } from "node:test";
 import { mkdtemp, mkdir, writeFile, symlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cardSchema, documentPath, maxRows } from "../shared/turn.ts";
+import { findSvgIconProblem } from "@getpaseo/plugin";
+import { fileIcons } from "../shared/file-icons.ts";
+import { cardSchema, documentFormat, documentPath, formats, maxRows } from "../shared/turn.ts";
 import { changes, scan } from "../server/documents.ts";
 import contribute from "../index.server.ts";
 
@@ -15,6 +17,15 @@ async function temporary(t) {
   t.after(() => rm(root, {recursive:true,force:true}));
   return root;
 }
+
+test("each supported file extension has a distinct valid icon, independent of case", () => {
+  for (const format of formats) {
+    assert.equal(documentFormat("目录/报告.v2." + format.toUpperCase()), format);
+    assert.equal(findSvgIconProblem(fileIcons[format].svg), null);
+  }
+  assert.equal(new Set(formats.map(format => fileIcons[format].svg)).size, formats.length);
+  assert.equal(documentFormat("word.docx.bak"), undefined);
+});
 
 test("only workspace-relative supported paths, never traversal, locks, hidden or disguised names", () => {
   for (const p of ["/t.docx","dir//file.pdf","../t.pdf","docs/../x.pdf","~$test.docx","x/~$y.pptx",

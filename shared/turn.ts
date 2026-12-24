@@ -2,6 +2,11 @@ import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
 export const formats = ["pdf", "docx", "pptx"] as const;
+export function documentFormat(path: string) {
+  const lower = path.toLowerCase();
+  return formats.find(format => lower.endsWith("." + format));
+}
+
 export const cardKind = "office-changes";
 export const maxRows = 80;
 export const preferences = defineSettings({
@@ -14,7 +19,7 @@ export const preferences = defineSettings({
 export function documentPath(path: string) {
   return path.length <= 4096 && !/[\\:\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(path)
     && path.split("/").every(part => part && !part.startsWith(".") && !part.startsWith("~$"))
-    && formats.some(ext => path.toLowerCase().endsWith("." + ext));
+    && documentFormat(path) !== undefined;
 }
 
 export const cardSchema = z.object({
