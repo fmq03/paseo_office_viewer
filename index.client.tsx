@@ -2,7 +2,7 @@ import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { OfficePanel } from "./client/panel";
 import { TurnCard, TurnSettings } from "./client/turn-card";
 import { fileIcons } from "./shared/file-icons";
-import { decorateFileTrees } from "./client/web";
+import { decorateWebFiles } from "./client/web";
 import { cardKind, cardSchema, formats } from "./shared/turn";
 
 export default function contribute(client: PluginClientContext) {
@@ -16,7 +16,7 @@ export default function contribute(client: PluginClientContext) {
   remove.push(
     client.addTimelineRenderer({kind: cardKind, version: 1, schema: cardSchema, Component: TurnCard}),
     client.addSettingsScreen({id: "turns", title: "Office Viewer", icon: "Files", Component: TurnSettings}),
-    decorateFileTrees(),
+    decorateWebFiles(),
   );
   return () => { for (const dispose of remove) dispose(); };
 }

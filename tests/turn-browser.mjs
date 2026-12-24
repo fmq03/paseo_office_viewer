@@ -106,4 +106,28 @@ export async function testTurnCards({ page, cli, agent, serverId, project, evide
   await batch.getByText("收起",{exact:true}).click();
   assert.equal(await batchRows.count(),4);
   console.log("PASS: streamed turns, filtered cards, side-by-side Word and PDF, tab reuse, PPTX and per-turn expansion.");
+
+  // The mock accepts a settled Markdown reply starting with an image.
+  copyFileSync(project + "evidence/web-file-tree.png", cwd + "/tree.png");
+  const links = [
+    ["report.docx", "./report.docx"],
+    ["第 1 份.pdf", "./中文文件夹/第%201%20份.pdf"],
+  ];
+  cli("send", id, "--no-wait", "emit settled assistant image markdown: ![tree](./tree.png) " +
+    links.map(([name, href]) => `[${name}](${href})`).join(" · "));
+  cli("wait", id, "--timeout", "20");
+  const reply = page.getByTestId("assistant-message").last();
+  for (const [name, href] of links) {
+    const link = reply.locator(`a[href="${href}"]`);
+    await link.hover();
+    const hint = page.getByRole("tooltip").getByText(decodeURIComponent(href), {exact:true});
+    await hint.waitFor();
+    assert.equal(await link.innerText(), name);
+    assert.equal(await link.getAttribute("href"), href);
+    await page.mouse.move(1,1);
+    await hint.waitFor({state:"hidden"});
+  }
+  await reply.locator(`a[href="${links[1][1]}"]`).click();
+  await tabs.getByLabel(folder + "第 1 份.pdf", {exact:true}).waitFor();
+  console.log("PASS: native chat links keep their filenames, show explicit relative paths and open files.");
 }

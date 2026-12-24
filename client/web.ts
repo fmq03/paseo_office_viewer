@@ -30,22 +30,24 @@ export function filePathHint(row: unknown, path: string) {
   (row as { setAttribute?(key: string, value: string): void } | null)?.setAttribute?.("title", "./" + path);
 }
 
-// Paseo 0.22.2 has no file-tree icon registration. Keep this optional Web
-// decoration isolated from file handling and the cross-platform card UI.
-interface TreeElement {
+// Paseo 0.22.2 exposes no file-tree icon or Markdown link hint registration.
+// Keep these optional Web decorations separate from file handling.
+interface WebElement {
   isConnected: boolean;
   textContent: string | null;
-  previousElementSibling: TreeElement | null;
+  firstChild: {nodeType: number; nodeValue: string | null} | null;
+  previousElementSibling: WebElement | null;
   style: { backgroundImage: string; opacity: string };
+  getAttribute(name: string): string | null;
   matches(selector: string): boolean;
-  querySelector(selector: string): TreeElement | null;
-  querySelectorAll(selector: string): ArrayLike<TreeElement>;
+  querySelector(selector: string): WebElement | null;
+  querySelectorAll(selector: string): ArrayLike<WebElement>;
 }
-declare const document: { body: TreeElement };
+declare const document: { body: WebElement };
 declare const MutationObserver: new (callback: (records: {
-  addedNodes: ArrayLike<Partial<TreeElement>>;
+  addedNodes: ArrayLike<WebElement>;
 }[]) => void) => {
-  observe(target: TreeElement, options: {childList: true; subtree: true; characterData?: true}): void;
+  observe(target: WebElement, options: {childList: true; subtree: true; characterData?: true}): void;
   disconnect(): void;
 };
 
@@ -54,10 +56,10 @@ const nameSelector = '[data-testid^="file-explorer-row-"][data-testid$="-name"]'
 const images = new Map(Object.values(fileIcons).map(icon =>
   [icon, 'url("data:image/svg+xml,' + encodeURIComponent(icon.svg) + '")']));
 
-function watchTree(tree: TreeElement) {
-  const applied = new Map<TreeElement, {image: string; restore(): void}>();
+function watchTree(tree: WebElement) {
+  const applied = new Map<WebElement, {image: string; restore(): void}>();
   function refresh() {
-    const visible = new Set<TreeElement>();
+    const visible = new Set<WebElement>();
     for (const label of Array.from(tree.querySelectorAll(nameSelector))) {
       const format = documentFormat(label.textContent ?? "");
       if (!format) continue;
@@ -96,31 +98,63 @@ function watchTree(tree: TreeElement) {
   };
 }
 
-export function decorateFileTrees() {
+const tooltipSelector = '[role="tooltip"]';
+const linkSelector = '[data-testid="assistant-message"] a[href]';
+
+// Paseo strips "./" from workspace paths, leaving just a basename at the
+// root. Only prefix the matching native path, never a custom title or URL.
+function showRelativePath(tip: WebElement) {
+  const link = document.body.querySelector(linkSelector + ":hover") ??
+    document.body.querySelector(linkSelector + ":focus");
+  const href = link?.getAttribute("href");
+  if (!href || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) return;
+  const label = tip.querySelector(":scope > :only-child");
+  const node = label?.firstChild;
+  const path = node?.nodeValue;
+  if (!node || node.nodeType !== 3 || !path || path !== label?.textContent ||
+      /^(?:\.{1,2}\/|\/|~\/)/.test(path)) return;
+  let target: string;
+  try {
+    target = decodeURIComponent(href.split(/[?#]/, 1)[0]);
+  } catch {
+    return;
+  }
+  if (target.replace(/^(?:\.\/)+/, "") !== path &&
+      !(target.startsWith("/") && target.endsWith("/" + path))) return;
+  node.nodeValue = "./" + path;
+  return () => {
+    if (node.nodeValue === "./" + path) node.nodeValue = path;
+  };
+}
+
+export function decorateWebFiles() {
   if (Platform.OS !== "web" || typeof document === "undefined" || !document.body ||
       typeof MutationObserver === "undefined") return () => {};
-  const trees = new Map<TreeElement, () => void>();
-  function discover() {
-    for (const tree of Array.from(document.body.querySelectorAll(treeSelector))) {
-      if (!trees.has(tree)) trees.set(tree, watchTree(tree));
-    }
+  const tracked = new Map<WebElement, () => void>();
+  const selector = treeSelector + "," + tooltipSelector;
+  function mount(el: WebElement) {
+    if (tracked.has(el)) return;
+    const restore = el.matches(treeSelector) ? watchTree(el) : showRelativePath(el);
+    if (restore) tracked.set(el, restore);
   }
-  // Only look for mounted explorers here. Read filenames inside the tree.
   const observer = new MutationObserver(records => {
-    for (const [tree, stop] of trees) {
-      if (!tree.isConnected) {
+    for (const [element, stop] of tracked) {
+      if (!element.isConnected) {
         stop();
-        trees.delete(tree);
+        tracked.delete(element);
       }
     }
-    if (records.some(r => Array.from(r.addedNodes).some(node =>
-      node.matches?.(treeSelector) || node.querySelector?.(treeSelector)))) discover();
+    for (const record of records) for (const node of Array.from(record.addedNodes)) {
+      if (!node.matches || !node.isConnected) continue;
+      if (node.matches(selector)) mount(node);
+      for (const el of Array.from(node.querySelectorAll(selector))) mount(el);
+    }
   });
   observer.observe(document.body, {childList: true, subtree: true});
-  discover();
+  for (const el of Array.from(document.body.querySelectorAll(selector))) mount(el);
   return () => {
     observer.disconnect();
-    for (const stop of trees.values()) stop();
-    trees.clear();
+    for (const stop of tracked.values()) stop();
+    tracked.clear();
   };
 }
