@@ -24,7 +24,46 @@ function indexAt(edges: number[], point: number) {
   return a;
 }
 
-export function sheetGrid(grid: HTMLElement, styles: CellStyle[], header: number, gutter: number) {
+// The frame measures document.body on DOM changes. The viewport has its
+// own scroll area and a fixed outer size, so expose only that box to the
+// document layout range instead of measuring thousands of cells per click.
+const markup = `<style>
+.sheet-scroll {
+  position:relative;overflow:auto;flex:1;min-height:0;outline:none;user-select:none;
+  background:#fff;color:#1e293b;overflow-anchor:none;
+}
+.sheet-canvas {position:relative;contain:strict}
+.sheet-canvas div {position:absolute;box-sizing:border-box}
+.sheet-canvas :is(.sheet-rows,.sheet-cols,.sheet-corner) {position:sticky;z-index:4;width:0;height:0}
+/* Changing the selection should not repaint the cells between the old and
+   new positions. Only these small overlays move or change colour on click. */
+.sheet-selection,.sheet-rows,.sheet-cols {will-change:transform}
+.sheet-selection {left:0;top:0}
+.sheet-rows,.sheet-corner {left:0}
+.sheet-cols,.sheet-corner {top:0}
+.sheet-canvas .sheet-corner {z-index:5}
+.sheet-marks {inset:0;pointer-events:none}
+.sheet-row {contain:strict}
+.sheet-canvas>.sheet-cell {z-index:1}
+.sheet-cell,.sheet-axis {
+  display:flex;align-items:center;justify-content:center;white-space:pre;
+  border-right:1px solid #dfe5e9;border-bottom:1px solid #dfe5e9;
+}
+.sheet-cell {padding:0 6px;cursor:cell;font-family:Calibri,"Microsoft YaHei",sans-serif}
+.sheet-cell span {width:100%;max-height:100%;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.sheet-cell.sheet-match {background:#ffda63!important;color:#172131!important}
+.sheet-axis {z-index:4;background:#f1f5f7;color:#536473;font-size:12px;overflow:hidden}
+.sheet-axis.picked {background:#d9efe8;color:#075e4b;font-weight:600}
+.sheet-selection,.sheet-mark {pointer-events:none;border:2px solid #068365;background:rgba(11,155,112,.07);z-index:3}
+.sheet-mark {border:2px solid #e29816;background:rgba(244,181,41,.18);z-index:2}
+.sheet-mark::after {content:"";position:absolute;top:0;right:0;border:5px solid transparent;border-top-color:#bd7600;border-right-color:#bd7600}
+</style>
+<div class="sheet-scroll" role="grid" tabindex="0" aria-label="只读表格"><div class="sheet-canvas"></div></div>`;
+
+export function sheetGrid(viewport: HTMLElement, styles: CellStyle[], header: number, gutter: number) {
+  const root = viewport.attachShadow({mode:"open"});
+  root.innerHTML = markup;
+  const grid = root.querySelector<HTMLElement>(".sheet-scroll")!;
   const canvas = grid.querySelector<HTMLElement>(".sheet-canvas")!;
   // Sticky axes move with native scroll, even between JS frames. Keep the
   // selection and review marks in sheet coordinates, independent of cell DOM.
@@ -68,11 +107,29 @@ export function sheetGrid(grid: HTMLElement, styles: CellStyle[], header: number
     return {left:xs[s.c], top:ys[s.r], width:xs[e.c+1]-xs[s.c], height:ys[e.r+1]-ys[s.r]};
   }
   function select(range: Rect) {
+    const prev = selected;
     selected = range;
     const {left,top,width,height} = bounds(range);
-    place(outline,left,top,width,height);
-    for (const [r,row] of rows) row.axis.classList.toggle("picked",range.s.r<=r && r<=range.e.r);
-    for (const [c,col] of cols) col.classList.toggle("picked",range.s.c<=c && c<=range.e.c);
+    outline.style.transform = `translate(${left}px,${top}px)`;
+    outline.style.width = width+"px";
+    outline.style.height = height+"px";
+    // Ordinary single-cell clicks only change two row and column headers.
+    // New headers get their initial state when they enter the viewport.
+    if (!prev) return;
+    if (prev.s.r===prev.e.r && range.s.r===range.e.r) {
+      if (prev.s.r!==range.s.r) {
+        rows.get(prev.s.r)?.axis.classList.remove("picked");
+        rows.get(range.s.r)?.axis.classList.add("picked");
+      }
+    } else for (const [r,row] of rows)
+      row.axis.classList.toggle("picked",range.s.r<=r && r<=range.e.r);
+    if (prev.s.c===prev.e.c && range.s.c===range.e.c) {
+      if (prev.s.c!==range.s.c) {
+        cols.get(prev.s.c)?.classList.remove("picked");
+        cols.get(range.s.c)?.classList.add("picked");
+      }
+    } else for (const [c,col] of cols)
+      col.classList.toggle("picked",range.s.c<=c && c<=range.e.c);
   }
   function mark(ranges: Rect[]) {
     marks.replaceChildren(...ranges.map(range=>{
@@ -196,5 +253,5 @@ export function sheetGrid(grid: HTMLElement, styles: CellStyle[], header: number
     else grid.removeAttribute("aria-busy");
     return pending;
   }
-  return {draw,point,bounds,select,mark,highlight,reset};
+  return {grid,draw,point,bounds,select,mark,highlight,reset};
 }

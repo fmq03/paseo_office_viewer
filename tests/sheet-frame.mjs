@@ -162,6 +162,26 @@ try {
   await settle();
   await grid.locator(".sheet-cell").last().waitFor();
   await frame.locator('.sheet-scroll:not([aria-busy="true"])').waitFor();
+  // Alternate real mouse clicks without scrolling. Keep references to the
+  // original cells so a rebuild on any click will fail this check.
+  const targets=["B3","AI48"].map(addr=>cell(addr));
+  const boxes=await Promise.all(targets.map(target=>target.boundingBox()));
+  const original=await grid.evaluateHandle(el=>[...el.querySelectorAll(".sheet-cell")]);
+  for (let i=0;i<40;i++) {
+    const {x,y,width,height}=boxes[i%2];
+    await page.mouse.click(x+width/2,y+height/2);
+    const state=await grid.evaluate(el=>{
+      const outline=el.querySelector(".sheet-selection").getBoundingClientRect();
+      const actual=el.getRootNode().elementFromPoint(outline.x+outline.width/2,outline.y+outline.height/2);
+      return [el.ownerDocument.querySelector("#address").value,actual?.closest(".sheet-cell")?.dataset.cell,
+        el.querySelector(".row.picked")?.textContent,el.querySelector(".col.picked")?.textContent];
+    });
+    assert.deepEqual(state,i%2 ? ["AI48","AI48","48","AI"] : ["B3","B3","3","B"]);
+  }
+  assert.ok(await original.evaluate(cells=>cells.every(el=>el.isConnected)));
+  assert.deepEqual(await grid.evaluate(el=>[el.scrollLeft,el.scrollTop]),[0,0]);
+  await original.dispose();
+  await cell("A1").click();
   const stats=await grid.evaluate(async el=>{
     const tick=()=>new Promise(requestAnimationFrame);
     const initial=[...el.querySelectorAll(".sheet-cell")];

@@ -271,10 +271,12 @@ export function attachReview(host: HTMLElement, ui: Surface, controls: Controls,
     marker.style.top = Math.max(4,Math.min(b.height-36,r.bottom-b.top+6))+"px";
     marker.hidden = false;
   }
-  node.addEventListener("mouseup", () => requestAnimationFrame(selection), {signal});
-  document.addEventListener("selectionchange", () => {
-    if (getSelection()?.isCollapsed) marker.hidden = true;
-  }, {signal});
+  if (!controls.cells) {
+    node.addEventListener("mouseup", () => requestAnimationFrame(selection), {signal});
+    document.addEventListener("selectionchange", () => {
+      if (getSelection()?.isCollapsed) marker.hidden = true;
+    }, {signal});
+  }
 
   let start: { index:number; x:number; y:number } | undefined;
   let drag: Anchor | undefined;

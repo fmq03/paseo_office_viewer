@@ -35,11 +35,11 @@ boot("Excel", async (bytes, ui, saved) => {
       <i>fx</i><input id="formula" readonly aria-label="公式或单元格内容" placeholder="空白单元格"/>
       <button id="sheet-note" hidden>批注选区</button>
     </div>
-    <div class="sheet-scroll" role="grid" tabindex="0" aria-label="只读表格"><div class="sheet-canvas"></div></div>
+    <div class="sheet-viewport"></div>
     <div class="sheet-bar"><div class="sheet-tabs" role="tablist" aria-label="工作表"></div>
       <span class="sheet-info"></span></div>`;
-  const grid = node.querySelector<HTMLElement>(".sheet-scroll")!;
-  const cells = sheetGrid(grid,book.styles,header,gutter);
+  const cells = sheetGrid(node.querySelector<HTMLElement>(".sheet-viewport")!,book.styles,header,gutter);
+  const {grid} = cells;
   const tabs = node.querySelector<HTMLElement>(".sheet-tabs")!;
   const info = node.querySelector<HTMLElement>(".sheet-info")!;
   const input = node.querySelector<HTMLInputElement>("#address")!;
@@ -81,8 +81,9 @@ boot("Excel", async (bytes, ui, saved) => {
     formula.value = first?.formula ?? first?.text ?? "";
     formula.title = first?.formula ? "公式及已保存的结果  ·  " + first.text : formula.value;
     const size = (selected.e.r-selected.s.r+1)*(selected.e.c-selected.s.c+1);
-    info.textContent = size>1 ? "选中 " + size + " 格" : first?.formula ?
+    const status = size>1 ? "选中 " + size + " 格" : first?.formula ?
       first.text === "未保存结果" ? first.text : "保存值 " + first.text : "只读";
+    if (info.textContent!==status) info.textContent=status;
     cells.select(selected);
     if (reveal) {
       const b = cells.bounds(reveal === true ? selected : rect(reveal,reveal));
