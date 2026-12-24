@@ -1,4 +1,5 @@
-// Run after npm run build. Requires Linux/WSL, Paseo 0.22.2 and Chromium (or CHROME).
+// Local installs need npm run build. Git installs build inside the temporary host.
+// Requires Linux/WSL, Paseo 0.22.2 and Chromium (or CHROME).
 // No existing profile, daemon, workspace, or agent is accepted as input.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -6,11 +7,13 @@ import { once } from "node:events";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 import { testTurnCards } from "./turn-browser.mjs";
 
 const project = fileURLToPath(new URL("../", import.meta.url));
+const sourceIndex = process.argv.indexOf("--from-source");
+const managed = sourceIndex !== -1;
 execFileSync("npm", ["run", "typecheck"], { cwd: project, stdio: "inherit" });
 const socket = createServer().listen(0, "127.0.0.1");
 await once(socket, "listening");
@@ -57,7 +60,7 @@ try {
     return JSON.parse(execFileSync("paseo", ["--home", home, ...args, "--json"],
       { cwd: tmp, env, timeout: 30000 }));
   }
-  assert.equal(cli("plugin", "install", project).status, "running");
+  if (!managed) assert.equal(cli("plugin", "install", project).status, "running");
   const turn = cli("run", "--cwd", cwd, "--provider", "mock", "--model", "e2e-fast-stream",
     "--title", "Mock review", "--wait-timeout", "12s", "test");
   assert.equal(turn.provider, "mock");
@@ -74,6 +77,41 @@ try {
   page.setDefaultTimeout(10000);
   await page.route(/^https?:/, r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
   await page.goto(origin);
+  if (managed) {
+    // Exercise the same installation sheet as a new user. A file:// Git clone
+    // uses committed files only, without the developer's node_modules or build.
+    const source = process.argv[sourceIndex + 1] ?? pathToFileURL(project).href;
+    const git = (...args) => execFileSync("git", args, {cwd: project, env, encoding:"utf8", timeout:30000}).trim();
+    const revision = git("rev-parse", "HEAD");
+    if (process.argv[sourceIndex + 1]) {
+      assert.match(source, /^github:[\w.-]+\/[\w.-]+$/);
+      const remote = "https://github.com/" + source.slice(7) + ".git";
+      assert.equal(git("ls-remote", remote, "HEAD").split("\t")[0], revision, "publish the tested commit first");
+    }
+    await page.getByTestId(`sidebar-workspace-title-${state.serverId}:${agent.workspaceId}`).waitFor();
+    await page.goto(origin + "/settings/hosts/" + encodeURIComponent(state.serverId) + "/plugins");
+    await page.getByTestId("plugin-gallery-menu").click();
+    await page.getByText("Install from source", {exact: true}).click();
+    await page.getByTestId("plugin-source-input").fill(source);
+    await page.getByTestId("plugin-install-confirm").click();
+    const sheet = page.getByTestId("plugin-install-sheet");
+    try {
+      await sheet.waitFor({state: "hidden", timeout: 300000});
+    } catch (error) {
+      console.error((await sheet.innerText()).slice(-1200));
+      throw error;
+    }
+    const plugins = cli("plugin", "ls");
+    assert.equal(plugins.length, 1);
+    const [installed] = plugins;
+    assert.equal(installed.id, "paseo-office-viewer");
+    assert.equal(installed.status, "running");
+    assert.equal(installed.installation.identity.kind, "git");
+    assert.equal(installed.installation.currentRevision, revision);
+    assert.ok(existsSync(installed.path + "/client/generated/readers.ts"));
+    assert.ok(!existsSync(installed.path + "/node_modules/playwright-core"));
+    console.log("PASS: installed Office Viewer from source in Paseo Web at", revision);
+  }
   const modal = page.getByTestId("plugin-execution-approval");
   const plugin = await modal.getByTestId("plugin-execution-approval-plugin").innerText();
   assert.ok(["paseo-office-viewer", "Office Viewer (paseo-office-viewer)"].includes(plugin));
@@ -81,8 +119,10 @@ try {
   assert.ok(host === state.serverId || host.endsWith("(" + state.serverId + ")"));
   await modal.getByTestId("plugin-execution-approval-allow").click();
   await modal.waitFor({ state: "hidden" });
+  if (managed) await page.goto(origin);
   if (process.argv.includes("--turn-cards")) {
-    await testTurnCards({ page, cli, agent, serverId: state.serverId, project });
+    await testTurnCards({ page, cli, agent, serverId: state.serverId, project,
+      evidence: managed ? tmp : project + "evidence" });
   } else {
     await testDraft({ page, cli, agent, serverId: state.serverId });
   }

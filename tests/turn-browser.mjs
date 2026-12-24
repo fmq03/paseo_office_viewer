@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 
-export async function testTurnCards({ page, cli, agent, serverId, project }) {
+export async function testTurnCards({ page, cli, agent, serverId, project, evidence }) {
   const { id, cwd, workspaceId } = agent;
   await page.getByTestId(`sidebar-workspace-title-${serverId}:${workspaceId}`).click();
   await page.getByText(/end of synthetic stream/).first().waitFor();
@@ -55,7 +55,7 @@ export async function testTurnCards({ page, cli, agent, serverId, project }) {
   }
   await page.mouse.move(1, 1);
   await checkIcons(32);
-  await card.screenshot({ path: project + "evidence/web-turn.png", animations: "disabled" });
+  await card.screenshot({ path: evidence + "/web-turn.png", animations: "disabled" });
   const light = await card.evaluate(el => getComputedStyle(el).backgroundColor);
   await page.emulateMedia({colorScheme:"dark"});
   await page.setViewportSize({width: 390, height: 844});
@@ -63,7 +63,7 @@ export async function testTurnCards({ page, cli, agent, serverId, project }) {
     [await card.elementHandle(),light]);
   assert.ok(await card.evaluate(el => el.scrollWidth <= el.clientWidth));
   await checkIcons(24);
-  await card.screenshot({ path: project + "evidence/web-turn-dark.png", animations: "disabled" });
+  await card.screenshot({ path: evidence + "/web-turn-dark.png", animations: "disabled" });
   await page.setViewportSize({width: 1660, height: 1100});
   await page.emulateMedia({colorScheme:"light"});
 

@@ -8,6 +8,16 @@
 
 ![本轮文档变更，包含新增的 PDF 和 PPTX 以及更新的 DOCX](evidence/web-turn.png)
 
+## 在 Paseo 中从来源安装
+
+1. 在 GitHub 仓库页点 **Code → HTTPS**，复制以 `.git` 结尾的地址。也可用 `github:所有者/仓库名`，保留 `github:` 前缀。
+2. 在 Paseo 选择目标主机，打开 **设置 → 插件 → ⋯ → 从来源安装**，粘贴地址。确认主机和来源可信后点 **安装**。主机需要启用插件。
+3. 等待 **Office Viewer** 显示运行中。首次连接时按提示允许客户端运行插件。更新时可在主机运行 `paseo plugin update paseo-office-viewer`，核对版本后确认。
+
+安装和更新由 **Paseo 主机** 完成。主机需有 Paseo 0.22.2 或更高版本、Git、Node.js 和 npm，并可访问 GitHub 与 npm 包源。已用 Node.js 24 和 npm 11 验证。插件会按锁文件下载构建和运行所需的依赖，自动生成三种阅读器。浏览器所在的电脑无需另装开发工具。预览时无需联网转换文档。
+
+插件和构建脚本会以主机用户的权限运行，客户端代码在 Paseo 内运行。请只安装你信任的来源。参见 [Paseo 插件来源说明](https://paseo.sh/docs/reference/plugins#plugin-sources)。
+
 ## 第一次使用
 
 1. 确认当前连接的是安装插件的 Paseo 主机。安装后若尚未看到入口，刷新客户端。在应用授权框核对 **Office Viewer (paseo-office-viewer)** 和主机，选择 **Allow**。
@@ -42,6 +52,7 @@ npm run test:long
 npm run test:web
 npm run test:draft
 npm run test:turn
+npm run test:source
 ```
 
 - `test:frame` 在限制网络的浏览器沙箱中依次切换样本，检查中英文查找、错误时保留预览与销毁 Worker。
@@ -49,6 +60,7 @@ npm run test:turn
 - `test:long` 自制 6、8、10、20、100 页的 Word 文件，逐页检查正文和页脚，验证跨格式搜索、跳页和末页复制。
 - `test:draft` 在 Linux 或 WSL 上启动独立 Paseo，用内置模拟 Agent 检查已有草稿保留、追加内容和焦点，确认不自动发送。
 - `test:turn` 使用独立主机与模拟 Agent，在流式对话期间修改临时样本，检查卡片过滤、文件标签复用、并排阅读与多轮文件列表。
+- `test:source` 在隔离主机的 Web 安装框中填写当前仓库的 Git 地址，验证已提交版本的自动构建、文件卡片和三种预览。默认从本地 Git 克隆，需能下载 npm 包。也可用 `npm run test:source -- github:所有者/仓库名` 检查已发布的同一提交。仅对可信仓库运行。
 - `test:web` 在回环地址启动独立 Paseo，使用临时工作区、全新浏览器配置和样本副本。自动化仅在测试实例中允许该插件运行。测试会使用复制粘贴，建议在独立图形会话中运行。实测结果写入 [evidence](evidence/)。
 - [Web 记录](docs/web.md) 和 [Linux 桌面记录](docs/desktop.md) 说明实际环境、入口和复测方法。截图只包含自制文件。
 

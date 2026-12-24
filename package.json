@@ -23,25 +23,28 @@
     "test:long": "node tests/long-docx.mjs",
     "test:draft": "node tests/agent-draft.mjs",
     "test:turn": "node tests/agent-draft.mjs --turn-cards",
+    "test:source": "node tests/agent-draft.mjs --turn-cards --from-source",
     "test:web": "bash scripts/web.sh"
   },
-  "devDependencies": {
+  "dependencies": {
     "@eigenpal/docx-editor-core": "1.9.0",
     "@eigenpal/docx-editor-react": "1.9.0",
     "@file-viewer/pptx": "3.4.2",
-    "@getpaseo/plugin": "0.22.2",
     "@noble/hashes": "2.4.0",
-    "@tanstack/react-query": "^5.90.11",
-    "@types/node": "^20.9.0",
-    "@types/react": "~19.2.0",
-    "@types/react-dom": "~19.2.0",
     "base64-js": "1.5.1",
     "esbuild": "0.25.12",
     "fflate": "0.8.2",
     "pdfjs-dist": "4.10.38",
-    "playwright-core": "1.48.2",
     "react": "19.1.0",
-    "react-dom": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "@getpaseo/plugin": "0.22.2",
+    "@tanstack/react-query": "^5.90.11",
+    "@types/node": "^20.9.0",
+    "@types/react": "~19.2.0",
+    "@types/react-dom": "~19.2.0",
+    "playwright-core": "1.48.2",
     "react-native": "0.81.5",
     "typescript": "^5.9.3",
     "zod": "^4.4.3"

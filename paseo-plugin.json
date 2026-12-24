@@ -1,5 +1,10 @@
 {
   "id": "paseo-office-viewer",
   "name": "Office Viewer",
-  "requirements": { "paseo": ">=0.22.2" }
+  "description": "在文件标签中阅读和批注 DOCX、PDF、PPTX，在对话中打开本轮变更的文档。",
+  "requirements": { "paseo": ">=0.22.2" },
+  "build": [
+    ["npm", "ci", "--omit=dev", "--include=optional", "--ignore-scripts", "--no-audit", "--no-fund"],
+    ["node", "scripts/build.mjs"]
+  ]
 }
