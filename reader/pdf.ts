@@ -1,7 +1,7 @@
 import { AnnotationMode, getDocument, PDFWorker } from "pdfjs-dist";
 import { EventBus, FindState, PDFViewer, PDFLinkService, PDFFindController } from "pdfjs-dist/web/pdf_viewer.mjs";
 import "pdfjs-dist/web/pdf_viewer.css";
-import { boot, ReaderError } from "./shell";
+import { boot, pageWidth, ReaderError } from "./shell";
 
 declare const PDF_RESOURCES: Record<string,string>;
 declare const WORKER_SOURCE: string;
@@ -63,11 +63,18 @@ boot("PDF", async (bytes, ui, saved) => {
   };
   function scale(value: typeof zoom) {
     zoom = value;
-    if (value === "fit") viewer.currentScaleValue = "page-width";
-    else viewer.currentScale = value;
+    if (typeof value === "number") viewer.currentScale = value;
+    else if (container.clientWidth) {
+      const width = pageWidth(value, container.clientWidth);
+      if (width === container.clientWidth) viewer.currentScaleValue = "page-width";
+      else {
+        const view = viewer.getPageView(viewer.currentPageNumber - 1);
+        viewer.currentScale = width / view.width * view.scale;
+      }
+    }
     update();
   }
-  const resize = new ResizeObserver(() => { if (zoom === "fit") scale(zoom); });
+  const resize = new ResizeObserver(() => { if (typeof zoom !== "number") scale(zoom); });
   signal.addEventListener("abort", () => resize.disconnect());
   eventBus.on("pagechanging", update);
   eventBus.on("scalechanging", update);

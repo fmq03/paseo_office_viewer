@@ -184,6 +184,21 @@ async function copyTitle(title) {
 async function ordinary(name, title, label) {
   const docx = name.endsWith(".docx");
   const state = await open(name, 3);
+  await check(label + " default width", async () => {
+    await page.setViewportSize({ width: 1760, height: 1000 });
+    try {
+      const sheet = viewer.locator(docx ? ".layout-page" : ".pdfViewer .page").first();
+      await until(async () => {
+        const pane = await iframe.boundingBox(), box = await sheet.boundingBox();
+        return pane.width > 1300 && box && Math.abs(box.width / pane.width - .5) < .02 &&
+          Math.abs(box.x + box.width / 2 - pane.x - pane.width / 2) < 12;
+      }, "centered page at half pane width");
+      await snapshot(label + "-auto");
+    } finally {
+      await page.setViewportSize({ width: 1344, height: 1368 });
+      await until(async () => await zoom() === state.zoom, "restore initial pane");
+    }
+  });
   await resetZoom();
   await snapshot(label + "-1");
   await check(label + " selection", () => copyTitle(title));
@@ -213,9 +228,11 @@ async function ordinary(name, title, label) {
   await snapshot(label + "-3");
   await check(label + " narrow", async () => {
     await click("fit");
+    const wideFit = parseInt(await zoom());
+    assert.ok(wideFit > parseInt(state.zoom));
     await page.setViewportSize({ width: 946, height: 900 });
     try {
-      await until(async () => parseInt(await zoom()) < parseInt(state.zoom), "narrow fit");
+      await until(async () => parseInt(await zoom()) < wideFit, "narrow fit");
       const width = (await iframe.boundingBox()).width;
       await snapshot(label + "-narrow");
       return { width, zoom: await zoom(), page: await current() };
@@ -423,8 +440,8 @@ try {
         await resetZoom();
         await magnify();
         await click("fit");
-        await until(async () => await zoom() === state.zoom, "slide fit");
-        return state.zoom;
+        await until(async () => parseInt(await zoom()) > parseInt(state.zoom), "slide fit");
+        return zoom();
       });
       await jump(2);
       await slide(2).getByText("四处入口的客流量", { exact: true }).first().waitFor();

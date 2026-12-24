@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit && tsc -p reader",
     "test": "node --test --test-isolation=none tests/*.test.mjs",
     "test:frame": "node tests/frame.mjs",
+    "test:width": "node tests/width.mjs",
     "test:long": "node tests/long-docx.mjs",
     "test:draft": "node tests/agent-draft.mjs",
     "test:turn": "node tests/agent-draft.mjs --turn-cards",

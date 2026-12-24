@@ -1,6 +1,6 @@
 import { PptxViewer } from "@file-viewer/pptx";
 import { checkArchive } from "./archive";
-import { boot, ReaderError } from "./shell";
+import { boot, pageWidth, ReaderError } from "./shell";
 import "./pptx.css";
 
 declare const WORKER_PPTX_SOURCE: string;
@@ -116,7 +116,7 @@ boot("PPTX", async (bytes, ui, saved) => {
   function scale(value: typeof zoom, anchor = position()) {
     zoom = value;
     if (!scroll.clientWidth) return;
-    factor = value === "fit" ? Math.max(.05, (scroll.clientWidth - 24) / width) : value;
+    factor = typeof value === "number" ? value : Math.max(.05, pageWidth(value, scroll.clientWidth, 24) / width);
     // The built-in zoom clamps narrow split panes to 25% and wide slides to
     // 300%. Keep the authored slide geometry and scale the entire deck once.
     content.style.setProperty("--deck-scale", String(factor));

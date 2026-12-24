@@ -3,7 +3,15 @@ import "./style.css";
 import { attachReview } from "./review";
 import type { WordText } from "./compare";
 
-export interface Position { zoom: number | "fit"; page: number; offset: number }
+export interface Position { zoom: number | "auto" | "fit"; page: number; offset: number }
+
+// Work from the actual reading pane, which can shrink for splits or review.
+// Keep a readable column at intermediate sizes and fit small panes/phones.
+export function pageWidth(mode: "auto" | "fit", pane: number, gutter = 0) {
+  const available = pane - gutter;
+  if (mode === "fit" || matchMedia("(pointer: coarse) and (max-width: 960px)").matches) return available;
+  return Math.min(available, Math.max(576, pane / 2));
+}
 export type Controls = {
   word?: WordText;
   position(): Position;
@@ -73,7 +81,10 @@ function surface(kind: string, controller: AbortController) {
       if (document.activeElement !== pageInput) pageInput.value = String(p);
       get("#total").textContent = String(n);
       get("#zoom").textContent = Math.round(scale * 100) + "%";
-      get("#fit").setAttribute("aria-pressed", String(fit));
+      const widthButton = get("#fit");
+      widthButton.setAttribute("aria-pressed", String(fit));
+      widthButton.title = fit ? "恢复自动宽度" : "适合宽度";
+      widthButton.setAttribute("aria-label", widthButton.title);
       get<HTMLButtonElement>("#prev").disabled = page <= 1;
       get<HTMLButtonElement>("#next").disabled = page >= total;
     },
@@ -89,7 +100,7 @@ function surface(kind: string, controller: AbortController) {
     get("#minus").onclick = () => zoom(factor / 1.2);
     get("#plus").onclick = () => zoom(factor * 1.2);
     get("#zoom").onclick = () => zoom(1);
-    get("#fit").onclick = () => c.scale("fit");
+    get("#fit").onclick = () => c.scale(c.position().zoom === "fit" ? "auto" : "fit");
     pageInput.onfocus = () => pageInput.select();
     pageInput.onchange = () => {
       const n = Number(pageInput.value);
@@ -164,7 +175,7 @@ export function boot(kind: string, render: Render) {
         parts = undefined;
         pending = new AbortController();
         const s = surface(kind, pending);
-        const position = current?.controls.position() ?? { zoom: "fit", page: 1, offset: 0 };
+        const position = current?.controls.position() ?? { zoom: "auto", page: 1, offset: 0 };
         const controls = await render(bytes, s.ui, position);
         if (s.ui.signal.aborted) return;
         const previous = review?.snapshot(version);

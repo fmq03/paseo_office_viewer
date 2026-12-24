@@ -10,12 +10,19 @@
 npm ci --ignore-scripts
 node node_modules/playwright-core/cli.js install chromium
 bash scripts/web.sh
+npm run test:width
 npm run test:long
 npm run test:draft
 npm run test:turn
 ```
 
 [入口脚本](../scripts/web.sh) 会构建并检查类型，在临时目录创建隔离的 Paseo 主机及工作区，关闭中继，复制样本，按路径安装插件。浏览器使用全新配置，只在插件名和本次临时主机 ID 匹配时接受运行授权。测试结束关闭实例并清理临时目录。测试会覆盖 `evidence/web-*` 的旧结果。桌面端复测见[独立说明](desktop.md)。
+
+## 默认阅读宽度
+
+2026-12-24 在 Paseo Web 的 1440 像素窗格内检查 [Word](../evidence/web-report-auto.png) 和 [PDF](../evidence/web-paper-auto.png)。两者居中显示，纸张占去除滚动条后约一半宽度。工具栏中的百分比表示相对纸张原始尺寸的缩放率。
+
+[宽度测试](../tests/width.mjs) 测量 DOCX、PDF、PPTX 的页面边界，覆盖 1440 像素宽窗格、620 像素分栏，以及 390 和 844 像素的模拟触屏。验证了宽度模式切换、手动恢复 100%、调整窗格和重新加载。手机使用 Chromium 模拟，未在实体手机上验证。
 
 ## 本轮文档变更
 

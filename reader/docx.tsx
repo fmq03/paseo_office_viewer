@@ -4,7 +4,7 @@ import "@eigenpal/docx-editor-react/styles.css";
 import { createRoot } from "react-dom/client";
 import { checkArchive } from "./archive";
 import { renderAllPagesNow } from "@eigenpal/docx-editor-core/layout-painter";
-import { boot, ReaderError } from "./shell";
+import { boot, pageWidth, ReaderError } from "./shell";
 setGoogleFontsEnabled(false);
 
 function searchPages(pages: HTMLElement[], query: string) {
@@ -127,11 +127,12 @@ boot("DOCX", async (bytes, ui, saved) => {
   }
   function scale(value: typeof zoom, anchor = position()) {
     zoom = value;
-    factor = zoom === "fit" ? Math.max(.1, (scroll.clientWidth - 32) / width) : zoom;
+    if (!scroll.clientWidth) return;
+    factor = typeof zoom === "number" ? zoom : Math.max(.1, pageWidth(zoom, scroll.clientWidth, 32) / width);
     stack.style.zoom = String(factor);
     jump(anchor.page, anchor.offset);
   }
-  const resize = new ResizeObserver(() => { if (zoom === "fit") scale(zoom); });
+  const resize = new ResizeObserver(() => { if (typeof zoom !== "number") scale(zoom); });
   resize.observe(scroll);
   scroll.addEventListener("scroll", update, {signal, passive: true});
   scale(zoom, {...saved,page});
