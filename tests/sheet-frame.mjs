@@ -50,10 +50,10 @@ try {
     await page.waitForFunction(()=>messages.length);
     return page.evaluate(()=>messages.shift());
   };
-  async function load(data,id) {
+  async function load(data,id,version) {
     const next = sender(data,id);
     await send({type:"cancel",id});
-    await send({type:"start",id,size:data.length});
+    await send({type:"start",id,size:data.length,version});
     let reply;
     while ((reply=await receive()).type==="ack") await send(next(reply.index));
     assert.equal(reply.id,id);
@@ -115,8 +115,82 @@ try {
   assert.equal(await address.inputValue(),"C10000");
   assert.equal(await formula.inputValue(),"=B10000*2");
   assert.equal(await cell("C10000").textContent(),"77777");
-  assert.deepEqual(issues,[]);
   console.log("XLSX", {rows:10_000,bytes:bytes.length,initialCells:initial,finalCells:final});
+
+  // Exercise both scroll axes with real review markers. Measure retained
+  // nodes, not machine-dependent elapsed time or a target frame rate.
+  const book=utils.book_new();
+  const wide=utils.aoa_to_sheet(Array.from({length:400},(_,r)=>
+    Array.from({length:40},(_,c)=>utils.encode_cell({r,c}))));
+  wide["!merges"]=[utils.decode_range("A15:F16")];
+  wide["!cols"]=Array.from({length:40},()=>({wpx:92}));
+  utils.book_append_sheet(book,wide,"明细");
+  const version="d".repeat(64);
+  assert.deepEqual(await load(write(book,{type:"buffer",bookType:"xlsx"}),3,version),{type:"shown",id:3});
+  await send({type:"review-load",id:3,data:{reviewed:"",notes:[
+    {id:1,version,page:1,sheet:"明细",range:"G18",boxes:[],quote:"G18",
+      category:"修改",comment:"检查位置",resolved:false},
+  ]}});
+  await grid.locator(".sheet-mark").waitFor();
+  const settle = () => grid.evaluate(async()=>{
+    for(let i=0;i<3;i++) await new Promise(requestAnimationFrame);
+  });
+  await grid.evaluate(el=>el.scrollTo(260,240));
+  await settle();
+  await cell("A15").click({position:{x:425,y:12}});
+  assert.equal(await address.inputValue(),"A15:F16");
+  assert.equal(await cell("E15").count(),0);
+  await cell("G18").click();
+  const pinned=await grid.evaluate(el=>{
+    const rect=selector=>el.querySelector(selector).getBoundingClientRect();
+    const target=rect('[data-cell="G18"]');
+    const mark=rect(".sheet-mark");
+    const origin=el.getBoundingClientRect();
+    const axis=kind=>[...el.querySelectorAll(".sheet-axis")].find(axis=>axis.textContent===kind).getBoundingClientRect();
+    return [axis("G").y-origin.y,axis("18").x-origin.x,axis("G").x-target.x,
+      axis("18").y-target.y,mark.x-target.x,mark.y-target.y];
+  });
+  assert.deepEqual(pinned,[0,0,0,0,0,0]);
+  const same=await cell("G18").elementHandle();
+  await grid.evaluate(el=>el.scrollBy(100,60));
+  await settle();
+  assert.ok(await same.evaluate(el=>el.isConnected),"preserve overlapping cells on diagonal scroll");
+  await grid.evaluate(el=>el.scrollTo(0,0));
+  await settle();
+  await cell("A1").click();
+  await frame.locator("#fit").click();
+  await settle();
+  await grid.locator(".sheet-cell").last().waitFor();
+  await frame.locator('.sheet-scroll:not([aria-busy="true"])').waitFor();
+  const stats=await grid.evaluate(async el=>{
+    const tick=()=>new Promise(requestAnimationFrame);
+    const initial=[...el.querySelectorAll(".sheet-cell")];
+    for(let i=0;i<6;i++) {
+      el.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",shiftKey:true,bubbles:true}));
+      await tick();
+    }
+    await tick();
+    const removed=initial.filter(cell=>!cell.isConnected).length;
+    let added=0;
+    const observer=new MutationObserver(records=>{
+      for (const record of records) for (const node of record.addedNodes)
+        if (node.nodeType===1) added+=node.matches(".sheet-cell") ? 1 : node.querySelectorAll(".sheet-cell").length;
+    });
+    observer.observe(el,{childList:true,subtree:true});
+    for(let i=0;i<18;i++) { el.scrollTop+=5; await tick(); }
+    await tick();
+    await tick();
+    observer.disconnect();
+    return {visible:initial.length,removed,added,retained:initial.filter(cell=>cell.isConnected).length};
+  });
+  assert.equal(await address.inputValue(),"A1:A7");
+  assert.equal(stats.removed,0,"selection must leave the grid mounted");
+  assert.ok(stats.added>0 && stats.added<stats.visible,"only incoming rows need new cells");
+  assert.ok(stats.retained>stats.visible/2);
+  assert.equal(await cell("A1").count(),0);
+  assert.equal(await cell("B30").textContent(),"B30");
+  console.log("XLSX scrolling",stats);
+  assert.deepEqual(issues,[]);
 } finally {
   await browser.close();
 }

@@ -1,7 +1,8 @@
 import { boot, type Position } from "./shell";
 import { runWorker } from "./worker";
-import { address, columnName, intersects, parseRange, rangeName, rect,
-  type Workbook, type Rect, type Cell, type Point } from "./sheet-model";
+import { sheetGrid } from "./sheet-grid";
+import { cellAt, cellPoint, intersects, parseRange, rangeName, rect,
+  type Workbook, type Rect, type Point } from "./sheet-model";
 import type { Anchor } from "../shared/review";
 import "./sheet.css";
 
@@ -14,15 +15,6 @@ function edges(sizes: number[], scale: number, start: number, minimum: number, f
   for (let i=0;i<Math.max(sizes.length,minimum);i++)
     result.push(result[i]+Math.round((sizes[i] ?? fallback)*scale));
   return result;
-}
-function indexAt(edges: number[], point: number) {
-  let a = 0, b = edges.length - 1;
-  while (a + 1 < b) {
-    const mid = (a+b) >>> 1;
-    if (edges[mid] <= point) a = mid;
-    else b = mid;
-  }
-  return a;
 }
 
 boot("Excel", async (bytes, ui, saved) => {
@@ -47,7 +39,7 @@ boot("Excel", async (bytes, ui, saved) => {
     <div class="sheet-bar"><div class="sheet-tabs" role="tablist" aria-label="工作表"></div>
       <span class="sheet-info"></span></div>`;
   const grid = node.querySelector<HTMLElement>(".sheet-scroll")!;
-  const canvas = node.querySelector<HTMLElement>(".sheet-canvas")!;
+  const cells = sheetGrid(grid,book.styles,header,gutter);
   const tabs = node.querySelector<HTMLElement>(".sheet-tabs")!;
   const info = node.querySelector<HTMLElement>(".sheet-info")!;
   const input = node.querySelector<HTMLInputElement>("#address")!;
@@ -59,90 +51,29 @@ boot("Excel", async (bytes, ui, saved) => {
   let selected = rect(origin,origin);
   let anchor = origin, caret = origin;
   let marks: Anchor[] = [];
-  let data = new Map<number, Cell>();
-  let hits: {cell: Cell; page: number}[] = [], current = 0, query = "";
+  let hits: {page:number; keys:number[]}[] = [], matches=0, current=0, query="";
   let drag: Point | undefined, frame = 0;
-  const key = ({r,c}: Point) => r*16384+c;
-  const value = (p: Point) => data.get(key(p));
+  const value = (p: Point) => cellAt(sheet.cells,p);
   const sheetSize = () => ({...sheet,rows:ys.length-1,cols:xs.length-1});
-  const bounds = (box: Rect) => ({
-    left: xs[box.s.c], top: ys[box.s.r],
-    width: xs[box.e.c+1]-xs[box.s.c], height: ys[box.e.r+1]-ys[box.s.r],
-  });
-
-  function draw() {
-    const view = {
-      s: {r:indexAt(ys,grid.scrollTop+header), c:indexAt(xs,grid.scrollLeft+gutter)},
-      e: {r:indexAt(ys,grid.scrollTop+grid.clientHeight+40), c:indexAt(xs,grid.scrollLeft+grid.clientWidth+80)},
-    };
-    const group = document.createDocumentFragment();
-    function box(className:string, x:number, y:number, width:number, height:number, text = "") {
-      const div = document.createElement("div");
-      div.className = className;
-      div.textContent = text;
-      Object.assign(div.style,{left:x+"px",top:y+"px",width:width+"px",height:height+"px"});
-      group.append(div);
-      return div;
+  function renderMarks() {
+    const ranges: Rect[] = [];
+    for (const note of marks) {
+      if (note.sheet !== sheet.name || !note.range) continue;
+      const range = parseRange(note.range,sheetSize());
+      if (range) ranges.push(range);
     }
-    function paint(range: Rect) {
-      const {left,top,width,height} = bounds(range);
-      if (!width || !height) return;
-      const cell = value(range.s);
-      const div = box("sheet-cell",left,top,width,height);
-      div.dataset.cell = address(range.s);
-      div.setAttribute("role","gridcell");
-      if (!cell) return;
-      const style = book.styles[cell.style];
-      const text = document.createElement("span");
-      text.textContent = cell.text;
-      div.append(text);
-      div.title = cell.formula ? cell.formula + "  ·  " + cell.text : cell.text;
-      div.style.textAlign = style.align;
-      div.style.fontSize = (style.size ?? 14)*scale+"px";
-      if (style.bold) div.style.fontWeight = "bold";
-      if (style.italic) div.style.fontStyle = "italic";
-      if (style.wrap) div.style.whiteSpace = "pre-wrap";
-      if (style.ink) div.style.color = style.ink;
-      if (style.fill) div.style.backgroundColor = style.fill;
-      if (query && cell.text.toLowerCase().includes(query)) div.classList.add("sheet-match");
-    }
-    const merged = sheet.merges.filter(m=>intersects(m,view));
-    for (const m of merged) paint(m);
-    for (let r=view.s.r;r<=view.e.r;r++) {
-      if (ys[r]===ys[r+1]) continue;
-      const rowMerges = merged.filter(m=>m.s.r<=r && r<=m.e.r);
-      for (let c=view.s.c;c<=view.e.c;c++) {
-        if (xs[c]===xs[c+1] || rowMerges.some(m=>m.s.c<=c && c<=m.e.c)) continue;
-        paint({s:{r,c},e:{r,c}});
-      }
-      box("sheet-axis row",grid.scrollLeft,ys[r],gutter,ys[r+1]-ys[r],String(r+1))
-        .classList.toggle("picked",selected.s.r<=r && r<=selected.e.r);
-    }
-    for (let c=view.s.c;c<=view.e.c;c++) {
-      if (xs[c]===xs[c+1]) continue;
-      box("sheet-axis col",xs[c],grid.scrollTop,xs[c+1]-xs[c],header,columnName(c))
-        .classList.toggle("picked",selected.s.c<=c && c<=selected.e.c);
-    }
-    box("sheet-axis corner",grid.scrollLeft,grid.scrollTop,gutter,header);
-    function outline(range: Rect, type: string) {
-      if (!intersects(range,view)) return;
-      const {left,top,width,height}=bounds(range);
-      box(type,left,top,width,height).setAttribute("aria-hidden","true");
-    }
-    for (const mark of marks) {
-      if (mark.sheet !== sheet.name || !mark.range) continue;
-      const range = parseRange(mark.range,sheetSize());
-      if (range) outline(range,"sheet-mark");
-    }
-    outline(selected,"sheet-selection");
-    canvas.replaceChildren(group);
+    cells.mark(ranges);
   }
   function schedule() {
-    if (!frame && !signal.aborted) frame = requestAnimationFrame(()=>{ frame=0;draw(); });
+    if (frame || signal.aborted) return;
+    frame = requestAnimationFrame(()=>{
+      frame=0;
+      if (cells.draw()) schedule();
+    });
   }
   function choose(range: Rect, reveal: boolean | Point = false, start = range.s, end = range.e) {
-    const merge = sheet.merges.find(m=>intersects(m,range));
-    selected = merge && range.s.r===range.e.r && range.s.c===range.e.c ? merge : range;
+    const single = range.s.r===range.e.r && range.s.c===range.e.c;
+    selected = single ? sheet.merges.find(m=>intersects(m,range)) ?? range : range;
     anchor = start;
     caret = end;
     input.value = rangeName(selected);
@@ -152,39 +83,43 @@ boot("Excel", async (bytes, ui, saved) => {
     const size = (selected.e.r-selected.s.r+1)*(selected.e.c-selected.s.c+1);
     info.textContent = size>1 ? "选中 " + size + " 格" : first?.formula ?
       first.text === "未保存结果" ? first.text : "保存值 " + first.text : "只读";
+    cells.select(selected);
     if (reveal) {
-      const b = bounds(reveal === true ? selected : rect(reveal,reveal));
+      const b = cells.bounds(reveal === true ? selected : rect(reveal,reveal));
       if (b.left < grid.scrollLeft+gutter || b.left+b.width > grid.scrollLeft+grid.clientWidth)
         grid.scrollLeft = Math.max(0, b.left-gutter-24);
       if (b.top < grid.scrollTop+header || b.top+b.height > grid.scrollTop+grid.clientHeight)
         grid.scrollTop = Math.max(0,b.top-header-24);
     }
-    schedule();
   }
-  function resize(mode: Position["zoom"]) {
+  function resize(mode: Position["zoom"], switching = false) {
     zoom = mode;
     const width = sheet.widths.reduce((sum,w)=>sum+w,0);
-    scale = typeof mode === "number" ? mode : mode==="fit" ?
+    const factor = typeof mode === "number" ? mode : mode==="fit" ?
       Math.max(.2,Math.min(2,(grid.clientWidth-gutter)/Math.max(width,1))) : 1;
-    xs = edges(sheet.widths,scale,gutter,12,112);
-    ys = edges(sheet.heights,scale,header,40,30);
-    canvas.style.width = xs.at(-1)+"px";
-    canvas.style.height = ys.at(-1)+"px";
+    if (switching || scale!==factor) {
+      scale = factor;
+      xs = edges(sheet.widths,scale,gutter,12,112);
+      ys = edges(sheet.heights,scale,header,40,30);
+      cells.reset(sheet,scale,xs,ys);
+      if (!switching) cells.select(selected);
+      renderMarks();
+    }
     ui.update(page,book.sheets.length,scale,zoom==="fit");
     schedule();
   }
   function jump(n: number) {
     if (!book.sheets[n-1]) return;
+    const switching = !xs || page!==n;
     page = n;
     sheet = book.sheets[n-1];
-    data = new Map(sheet.cells.map(cell=>[key(cell),cell]));
     drag = undefined;
     grid.scrollTo(0,0);
     grid.setAttribute("aria-label",sheet.name);
     for (const [i,tab] of Array.from(tabs.children).entries())
       tab.setAttribute("aria-selected", String(i===n-1));
     tabs.children[n-1].scrollIntoView({block:"nearest",inline:"nearest"});
-    resize(zoom);
+    resize(zoom,switching);
     choose(rect(origin,origin));
   }
   book.sheets.forEach(({name},i)=>{
@@ -204,7 +139,7 @@ boot("Excel", async (bytes, ui, saved) => {
   signal.addEventListener("abort",()=>{ observer.disconnect(); cancelAnimationFrame(frame); },{once:true});
   function point(e: PointerEvent) {
     const area=grid.getBoundingClientRect();
-    return {r:indexAt(ys,e.clientY-area.top+grid.scrollTop),c:indexAt(xs,e.clientX-area.left+grid.scrollLeft)};
+    return cells.point(e.clientX-area.left+grid.scrollLeft,e.clientY-area.top+grid.scrollTop);
   }
   grid.onpointerdown=e=>{
     if (e.button!==0 || !(e.target as Element).closest(".sheet-cell")) return;
@@ -249,6 +184,7 @@ boot("Excel", async (bytes, ui, saved) => {
   input.oninput=()=>input.setCustomValidity("");
   input.onblur=()=>{input.value=rangeName(selected);input.setCustomValidity("");};
   function selectionText(limit:number) {
+    if ((selected.e.r-selected.s.r+1)*(selected.e.c-selected.s.c+1)>limit+1) return;
     let text="";
     for (let r=selected.s.r;r<=selected.e.r;r++) {
       if (r>selected.s.r) text+="\n";
@@ -278,19 +214,28 @@ boot("Excel", async (bytes, ui, saved) => {
       const term=text.toLowerCase();
       if (term!==query) {
         query=term;
+        cells.highlight(term);
         hits=[];
-        current=0;
-        if (term) book.sheets.forEach((s,i)=>{
-          for (const cell of s.cells) if (cell.text.toLowerCase().includes(term)) hits.push({cell,page:i+1});
+        current=matches=0;
+        if (term) book.sheets.forEach(({cells},i)=>{
+          const keys: number[] = [];
+          for (let j=0;j<cells.text.length;j++)
+            if (cells.text[j].toLowerCase().includes(term)) keys.push(cells.keys[j]);
+          if (keys.length) hits.push({page:i+1,keys});
+          matches+=keys.length;
         });
-      } else if (hits.length) current=(current+direction+hits.length)%hits.length;
-      ui.matches(hits.length ? current+1 : 0,hits.length);
-      const hit=hits[current];
-      if (hit) {
-        if (page!==hit.page) jump(hit.page);
-        choose(rect(hit.cell,hit.cell),true);
+      } else if (matches) current=(current+direction+matches)%matches;
+      ui.matches(matches ? current+1 : 0,matches);
+      let offset=current;
+      for (const hit of hits) {
+        if (offset<hit.keys.length) {
+          if (page!==hit.page) jump(hit.page);
+          const point=cellPoint(hit.keys[offset]);
+          choose(rect(point,point),true);
+          break;
+        }
+        offset-=hit.keys.length;
       }
-      schedule();
     },
     cells: {
       anchor(whole) {
@@ -304,7 +249,7 @@ boot("Excel", async (bytes, ui, saved) => {
         const target=note.range && parseRange(note.range,sheetSize());
         if (target) choose(target,true);
       },
-      mark(anchors) {marks=anchors;schedule();},
+      mark(anchors) {marks=anchors;renderMarks();},
     },
   };
 });

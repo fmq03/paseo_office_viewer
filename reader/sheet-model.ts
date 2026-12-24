@@ -5,11 +5,32 @@ export type CellStyle = {
   align: "left" | "right" | "center"; wrap: boolean;
 };
 export type Cell = Point & { text: string; formula?: string; style: number };
+// Parallel columns avoid cloning an object for every cell on the UI thread.
+// Only formulas use a sparse index, keyed by position within the columns.
+export type SheetCells = {
+  keys: Uint32Array; styles: Uint16Array; text: string[]; formula: Record<number,string>;
+};
 export type Sheet = {
-  name: string; rows: number; cols: number; cells: Cell[]; merges: Rect[];
+  name: string; rows: number; cols: number; cells: SheetCells; merges: Rect[];
   widths: number[]; heights: number[];
 };
 export type Workbook = { sheets: Sheet[]; styles: CellStyle[]; format: "XLS" | "XLSX"; hidden: boolean };
+
+// At 250,000 rows the largest valid key fits in an unsigned 32-bit integer.
+const stride = 16384;
+export function cellKey({r,c}: Point) { return r * stride + c; }
+export function cellPoint(key: number): Point { return {r: Math.floor(key / stride), c: key % stride}; }
+export function cellAt(cells: SheetCells, p: Point): Cell | undefined {
+  const key = cellKey(p);
+  let low = 0, high = cells.keys.length - 1;
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    const candidate = cells.keys[mid];
+    if (candidate < key) low = mid + 1;
+    else if (candidate > key) high = mid - 1;
+    else return {r:p.r, c:p.c, text:cells.text[mid], formula:cells.formula[mid], style:cells.styles[mid]};
+  }
+}
 
 export function columnName(index: number) {
   let name = "";

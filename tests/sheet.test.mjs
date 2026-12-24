@@ -1,9 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { address, columnName, intersects, parseRange, rangeName, rect } from "../reader/sheet-model.ts";
+import { address, cellAt, cellKey, cellPoint, columnName, intersects, parseRange, rangeName, rect } from "../reader/sheet-model.ts";
 import { blankReview, describeAnchor, formatReview } from "../shared/review.ts";
 
 const budget = { rows: 6, cols: 4 };
+
+test("sparse cell lookup keeps unsigned keys, formula offsets and styles", () => {
+  const points = [{r:0,c:0}, {r:5,c:3}, {r:249999,c:4095}];
+  const cells = {
+    keys:new Uint32Array(points.map(cellKey)), styles:new Uint16Array([0,1,8191]),
+    text:["标题","5,120.00","末格"], formula:{1:"=SUM(D3:D5)"},
+  };
+  assert.deepEqual(Array.from(cells.keys,cellPoint),points);
+  for (const [i,p] of points.entries())
+    assert.deepEqual(cellAt(cells,p), {...p,text:cells.text[i],style:cells.styles[i],formula:cells.formula[i]});
+  assert.equal(cellAt(cells,{r:5,c:2}),undefined);
+  assert.equal(cellAt({...cells,keys:new Uint32Array()},points[0]),undefined);
+});
 
 test("A1 addresses round-trip across column boundaries using zero-based points", () => {
   const sheet = { rows: 1048576, cols: 16384 };

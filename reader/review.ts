@@ -330,13 +330,18 @@ export function attachReview(host: HTMLElement, ui: Surface, controls: Controls,
       }
     });
   }
-  node.addEventListener("scroll", () => { marker.hidden = true; schedule(); }, {capture:true,signal});
-  const resize = new ResizeObserver(schedule);
-  resize.observe(node);
-  const first = pages()[0];
-  if (first) resize.observe(first);
-  host.querySelector("header")!.addEventListener("click", schedule, {signal});
-  signal.addEventListener("abort", () => { cancelAnimationFrame(raf); resize.disconnect(); });
+  // Excel positions marks inside the scrolling sheet. Its grid already
+  // handles zoom, tab changes and resize without re-reading the review list.
+  if (!controls.cells) {
+    node.addEventListener("scroll", () => { marker.hidden = true; schedule(); }, {capture:true,signal});
+    const resize = new ResizeObserver(schedule);
+    resize.observe(node);
+    const first = pages()[0];
+    if (first) resize.observe(first);
+    host.querySelector("header")!.addEventListener("click", schedule, {signal});
+    signal.addEventListener("abort", () => resize.disconnect());
+  }
+  signal.addEventListener("abort", () => cancelAnimationFrame(raf));
   return {
     snapshot: (nextVersion: string): Snapshot => ({version, open: !panel.hidden, draft,
       comparison: comparison?.snapshot(nextVersion !== version)}),

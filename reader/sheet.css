@@ -21,7 +21,14 @@
   background:#fff;color:#1e293b;overflow-anchor:none;
 }
 .sheet-canvas {position:relative;contain:strict}
-.sheet-canvas>div {position:absolute;box-sizing:border-box}
+.sheet-canvas div {position:absolute;box-sizing:border-box}
+.sheet-canvas :is(.sheet-rows,.sheet-cols,.sheet-corner) {position:sticky;z-index:4;width:0;height:0}
+.sheet-rows,.sheet-corner {left:0}
+.sheet-cols,.sheet-corner {top:0}
+.sheet-canvas .sheet-corner {z-index:5}
+.sheet-marks {inset:0;pointer-events:none}
+.sheet-row {contain:strict}
+.sheet-canvas>.sheet-cell {z-index:1}
 .sheet-cell,.sheet-axis {
   display:flex;align-items:center;justify-content:center;white-space:pre;overflow:hidden;
   border-right:1px solid #dfe5e9;border-bottom:1px solid #dfe5e9;
@@ -31,7 +38,6 @@
 .sheet-cell.sheet-match {background:#ffda63!important;color:#172131!important}
 .sheet-axis {z-index:4;background:#f1f5f7;color:#536473;font-size:12px}
 .sheet-axis.picked {background:#d9efe8;color:#075e4b;font-weight:600}
-.sheet-axis.corner {z-index:5}
 .sheet-selection,.sheet-mark {pointer-events:none;border:2px solid #068365;background:rgba(11,155,112,.07);z-index:3}
 .sheet-mark {border:2px solid #e29816;background:rgba(244,181,41,.18);z-index:2}
 .sheet-mark::after {content:"";position:absolute;top:0;right:0;border:5px solid transparent;border-top-color:#bd7600;border-right-color:#bd7600}
