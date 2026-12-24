@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -33,6 +33,12 @@ let daemon, browser;
 try {
   for (const dir of [home, profile, cwd]) mkdirSync(dir);
   copyFileSync(project + "samples/report.docx", cwd + "/report.docx");
+  if (!process.argv.includes("--turn-cards")) {
+    copyFileSync(project + "samples/paper.pdf", cwd + "/paper.PDF");
+    copyFileSync(project + "samples/briefing.pptx", cwd + "/briefing.pptx");
+    mkdirSync(cwd + "/folder.docx");
+    writeFileSync(cwd + "/notes.txt", "plain text");
+  }
   const providers = Object.fromEntries(["claude", "codex", "copilot", "opencode", "omp", "pi"]
     .map(key => [key, { enabled: false }]));
   providers.mock = { enabled: true };
@@ -143,7 +149,29 @@ async function testDraft({ page, cli, agent, serverId }) {
   assert.equal(await input.inputValue(), draft);
   if (!await page.getByLabel("Browse workspace files").isVisible()) await page.getByLabel("Open Explorer sidebar").click();
   await page.getByLabel("Browse workspace files").click();
-  await page.getByTestId("file-explorer-tree-scroll").getByText("report.docx", { exact: true }).click();
+  const tree = page.getByTestId("file-explorer-tree-scroll");
+  const row = name => tree.getByTestId(/^file-explorer-row-\d+$/).filter({hasText:name});
+  const mark = name => row(name).locator('svg[style*="background-image"]');
+  for (const name of ["report.docx", "briefing.pptx", "paper.PDF"]) await mark(name).waitFor();
+  assert.equal(await mark("folder.docx").count(),0);
+  assert.equal(await mark("notes.txt").count(),0);
+  const clip = await tree.boundingBox();
+  await page.screenshot({path: project + "evidence/web-file-tree.png", clip:{...clip, height:150}});
+  const label = tree.getByText("report.docx", {exact:true});
+  const light = await label.evaluate(el => getComputedStyle(el).color);
+  await page.emulateMedia({colorScheme:"dark"});
+  await page.waitForFunction(([el,color]) => getComputedStyle(el).color !== color,
+    [await label.elementHandle(), light]);
+  renameSync(cwd + "/paper.PDF", cwd + "/paper.txt");
+  await page.getByLabel("Refresh files", {exact:true}).click();
+  await row("paper.txt").waitFor();
+  assert.equal(await mark("paper.txt").count(),0);
+  renameSync(cwd + "/paper.txt", cwd + "/paper.pdf");
+  await page.getByLabel("Refresh files", {exact:true}).click();
+  await mark("paper.pdf").waitFor();
+  await page.screenshot({path: project + "evidence/web-file-tree-dark.png", clip:{...clip, height:150}});
+  await page.emulateMedia({colorScheme:"light"});
+  await mark("report.docx").click();
   const frame = page.locator("iframe:visible").last().contentFrame();
   const comment = "请核对第 1 页的图表";
   await frame.locator("#review").click();
@@ -162,4 +190,9 @@ async function testDraft({ page, cli, agent, serverId }) {
   assert.equal(after[0].status, "idle");
   assert.equal(after[0].lastUserMessageAt, agent.lastUserMessageAt);
   console.log("PASS: appended the exact preview to the existing draft and focused it without sending.");
+  await mark("report.docx").waitFor();
+  cli("plugin", "disable", "paseo-office-viewer");
+  await mark("report.docx").waitFor({state:"detached"});
+  assert.equal(await row("report.docx").locator("svg path").evaluate(el => el.style.opacity), "");
+  console.log("PASS: Web explorer icons, unchanged directory and text file, rename and plugin cleanup.");
 }

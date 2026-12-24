@@ -5,6 +5,7 @@ import { useSettings, useWorkspaceLayout, type PluginSurfaceProps,
 import { Icon, SettingsAction, SettingsCard, SettingsSection, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { fileIcons } from "../shared/file-icons";
 import { documentFormat, preferences, type CardData } from "../shared/turn";
+import { filePathHint } from "./web";
 
 function fileSize(bytes: number) {
   if (bytes < 1024) return bytes + " B";
@@ -46,7 +47,8 @@ export function TurnCard({ item: {data}, theme, layout }: PluginTimelineItemProp
       const name = file.path.slice(last+1);
       const format = documentFormat(name);
       const fresh = file.status === "new";
-      return <View key={file.path} testID="office-turn-row" style={{ flexDirection: "row",
+      return <View key={file.path} testID="office-turn-row" ref={row => filePathHint(row, file.path)}
+        style={{ flexDirection: "row",
         borderTopColor: colors.border, borderTopWidth: 1, alignItems: "center", paddingHorizontal: 10 }}>
         <Pressable testID="office-turn-open" accessibilityRole="button" accessibilityLabel={"打开 " + file.path}
           onPress={() => open(file.path)} style={({pressed}) => ({ flex: 1, minWidth: 0, flexDirection: "row",

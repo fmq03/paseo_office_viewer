@@ -37,6 +37,8 @@ export async function testTurnCards({ page, cli, agent, serverId, project, evide
     const file = row(name);
     const path = (fresh ? folder : "") + name;
     assert.equal(await file.getByTestId("office-turn-open").getAttribute("aria-label"), "打开 " + path);
+    await file.getByTestId("office-turn-open").hover();
+    assert.equal(await file.getAttribute("title"), "./" + path);
     const text = await file.innerText();
     assert.ok(text.includes(fresh ? "新增" : "更新"));
     assert.match(text, /\d+ KB/);
