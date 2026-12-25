@@ -3,11 +3,11 @@ import { maxSize } from "../shared/transfer";
 
 export type WordText = {
   format: "doc" | "docx";
-  current(): Paragraph[];
+  current(signal: AbortSignal): Promise<Paragraph[]>;
   read(bytes: Uint8Array): Promise<Paragraph[]>;
 };
 type Result = ReturnType<typeof compareText> & { label: string };
-export type ComparisonSnapshot = { before?: Paragraph[]; result?: Result };
+export type ComparisonSnapshot = { before?: WordText["current"]; result?: Result };
 
 // The previous version is consulted only in memory at the point of a swap.
 // Nothing from this view is stored with notes or included in a handoff.
@@ -55,9 +55,22 @@ export function attachComparison(container: HTMLElement, word: WordText, jump: (
       draw(change,"after");
     }
   }
+  async function compare(before: Promise<Paragraph[]>, name: string) {
+    const previous = await before;
+    signal.throwIfAborted();
+    const current = await word.current(signal);
+    if (!signal.aborted) display({ ...compareText(previous,current), label: name });
+  }
   if (snapshot?.before) {
-    display({ ...compareText(snapshot.before,word.current()), label: "上次预览" });
     section.open = true;
+    status.textContent = "正在对比上次预览…";
+    choose.disabled = true;
+    // Read the old layout in short batches under the new view's lifetime.
+    // It no longer needs a mounted page or a live controller of its own.
+    compare(snapshot.before(signal), "上次预览").catch(() => {
+      if (!signal.aborted) status.textContent = "上次预览对比失败，请手动选择旧版。";
+    }).finally(() => { choose.disabled = false; });
+    snapshot.before = undefined;
   } else if (result) display(result);
 
   choose.onclick = () => input.click();
@@ -77,8 +90,7 @@ export function attachComparison(container: HTMLElement, word: WordText, jump: (
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       signal.throwIfAborted();
-      const before = await word.read(bytes);
-      if (!signal.aborted) display({ ...compareText(before,word.current()), label: file.name });
+      await compare(word.read(bytes), file.name);
     } catch {
       status.textContent = `旧版 ${label} 无法打开，请检查是否损坏、加密或超出大小限制。`;
     } finally {
@@ -87,7 +99,7 @@ export function attachComparison(container: HTMLElement, word: WordText, jump: (
   };
   return {
     snapshot(changed: boolean): ComparisonSnapshot {
-      return changed ? {before: word.current()} : {result};
+      return changed ? {before: word.current} : {result};
     },
   };
 }

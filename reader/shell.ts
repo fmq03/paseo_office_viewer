@@ -32,6 +32,8 @@ export interface Surface {
   signal: AbortSignal;
   update(page: number, total: number, scale: number, fit: boolean): void;
   matches(current: number, total: number): void;
+  searching(): void;
+  progress(stage: "layout" | "preview"): void;
   notice(message: string): void;
 }
 const post = (data: object) => parent.postMessage(data, "*");
@@ -47,7 +49,7 @@ function button(id: string, title: string, icon?: keyof typeof icons) {
   return `<button type="button" id="${id}" aria-label="${title}" title="${title}">${body}</button>`;
 }
 
-function surface(kind: string, controller: AbortController) {
+function surface(kind: string, controller: AbortController, progress: Surface["progress"]) {
   const host = document.createElement("section");
   host.className = "reader pending";
   host.innerHTML = `<header>
@@ -81,6 +83,7 @@ function surface(kind: string, controller: AbortController) {
   let factor = 1, page = 1, total = 1;
   const ui: Surface = {
     signal: controller.signal,
+    progress,
     node: get("main"),
     update(p, n, scale, fit) {
       factor = scale;
@@ -97,6 +100,7 @@ function surface(kind: string, controller: AbortController) {
       get<HTMLButtonElement>("#next").disabled = page >= total;
     },
     matches(i, n) { get("#count").textContent = query.value ? i + " / " + n : ""; },
+    searching() { get("#count").textContent = "正在查找…"; },
     notice(message) { notice.textContent = message; notice.hidden = !message; },
   };
   function bind(c: Controls) {
@@ -141,6 +145,7 @@ export function boot(kind: string, render: Render) {
   let current: { controller: AbortController; controls: Controls } | undefined;
   let pending: AbortController | undefined;
   let version = "";
+  let report = false;
   let review: ReturnType<typeof attachReview> | undefined;
   // Block external links even when an engine renders one inside the sandbox.
   for (const type of ["click", "auxclick"]) {
@@ -174,6 +179,7 @@ export function boot(kind: string, render: Render) {
     try {
       if (m.type === "start") {
         version = m.version || "";
+        report = m.progress === true;
         parts = receiver(m.size);
         post({ type: "ack", id, index: 0 });
       } else if (m.type === "chunk" && parts) {
@@ -182,7 +188,9 @@ export function boot(kind: string, render: Render) {
         const bytes = parts.finish();
         parts = undefined;
         pending = new AbortController();
-        const s = surface(kind, pending);
+        const s = surface(kind, pending, data => {
+          if (report && id === m.id && pending === s.controller) post({ type: "progress", id, data });
+        });
         const position = current?.controls.position() ?? { zoom: "auto", page: 1, offset: 0 };
         const controls = await render(bytes, s.ui, position);
         if (s.ui.signal.aborted) return;

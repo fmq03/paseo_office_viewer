@@ -15,7 +15,7 @@ mkdirSync("client/generated", {recursive:true});
 let output = "";
 for (const format of ["docx", "pdf", "pptx", "doc", "ppt", "sheet"]) {
   const workers = {};
-  if (["doc", "ppt", "sheet"].includes(format)) {
+  if (["docx", "doc", "ppt", "sheet"].includes(format)) {
     const bundle = await build({
       entryPoints: ["reader/" + format + "-worker.ts"], format: "iife",
       platform: "browser", bundle: true, minify: true, write: false,

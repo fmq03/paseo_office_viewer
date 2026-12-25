@@ -82,7 +82,8 @@ npm run test:source
 - [入口](index.client.tsx) 注册七个文件面板。[面板](client/panel.tsx) 用 `file.watch` 和 `file.readBytes()` 读取所选文件，合并短时间内的变更。64 MiB 上限在读取前后检查。远程主机仍需完整传输文件。
 - [消息协议](shared/transfer.ts) 等待 HtmlFrame 就绪后传送数据。原始块为 512 KiB，Base64 编码后逐块确认。版本号隔离过期消息。框架接收颜色、字节、版本摘要和当前文件的审阅数据。宿主处理持久化、路径和对话草稿。文件不写入标签状态。
 - [构建](scripts/build.mjs) 将浏览器代码、样式、Worker、CMaps 和标准字体打入六个独立页面，XLS 和 XLSX 共用一个阅读器，压缩到 `client/generated/readers.ts`。插件按扩展名展开对应页面，未配置资源或连接域名。Paseo 负责框架隔离，插件本身在受信任的客户端运行。
-- [DOCX](reader/docx.tsx) 在开包前检查目录，再流式计量实际解压字节。限 4096 项、96 MiB 解压总量。EigenPal 以查看模式排版，禁用 Google Fonts。保留分页 DOM 供浏览器原生选择，卸载编辑器。查找通过跨文本节点的 Range 高亮。超长文档的一次性排版、DOM 快照和查找会消耗内存，限制不能保证任意异常文档都安全流畅。
+- [DOCX](reader/docx.tsx) 开包前检查目录，解压时校验实际字节数。上限为 4096 项、96 MiB 解压总量。禁用 Google Fonts。文件读完并解析后，长文档优先预览开头一到两页，全文尽量在本地 Worker 排版。含嵌入字体或环境不支持后台排版时，改用主线程。排版完成后显示正式页码。
+- [Word 阅读](reader/doc-pages.ts) 从 8 页起只挂载视口附近的正文，保留用户正在选取的页面。查找或对比时分批提取全文，按需生成可见页高亮。首次查找可能需要等待。原始文件仍需完整读取，传输百分比只反映客户端向阅读器传送的字节进度。
 - [PDF](reader/pdf.ts) 使用 PDF.js PDFViewer、文字层和查找控制器。使用独立经典 Blob Worker 及内存字体资源，关闭表单与批注交互、XFA 和动态求值，不配置文档脚本。每画布最多 1200 万像素，超大单张图像可能受 4800 万像素限制而不显示。
 - [PPTX](reader/pptx.ts) 使用 @file-viewer/pptx 3.4.2 和本地 Worker，和 DOCX 共用解压检查。连续排列全部幻灯片，禁用外链、媒体、动画、自动切换。部分内嵌图表可能缺失。
 - [DOC](reader/doc.ts) 和 [PPT](reader/ppt.ts) 使用 @file-viewer/doc 3.4.3 和 @file-viewer/ppt 1.0.2，在本地 Worker 中解析 Office 97–2003 二进制文件。DOC 按正文重新分页，支持同格式文字对比。页眉页脚、浮动对象、复杂表格和页码可能与原稿有差异。PPT 提供静态幻灯片，旧版图形和字体可能显示不全。改扩展名的网页或 RTF 不在支持范围内。

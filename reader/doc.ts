@@ -1,8 +1,8 @@
 import { defaultMsDocCss, type MsDocSectionGeometry } from "@file-viewer/doc";
 import createDOMPurify from "dompurify";
-import { showWordPages } from "./doc-pages";
+import { afterPaint, showWordPages, type WordPage } from "./doc-pages";
 import type { LegacyWord } from "./doc-worker";
-import { boot, ReaderError } from "./shell";
+import { boot, ReaderError, type Surface } from "./shell";
 import { runWorker } from "./worker";
 
 declare const WORKER_DOC_SOURCE: string;
@@ -61,7 +61,7 @@ function splitParagraph(block: HTMLElement) {
   return parts;
 }
 
-async function renderPages(bytes: Uint8Array, signal: AbortSignal) {
+async function renderPages(bytes: Uint8Array, signal: AbortSignal, ui?: Surface) {
   const signature = [0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1];
   if (!signature.every((b,i) => bytes[i] === b))
     throw new ReaderError("请使用 Word 97–2003 二进制 DOC 文件，暂不支持改名的 HTML、RTF 或 DOCX");
@@ -74,10 +74,14 @@ async function renderPages(bytes: Uint8Array, signal: AbortSignal) {
     ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
   });
   if (!root?.childElementCount) throw new ReaderError("没有读到可显示的 DOC 正文");
+  if (ui) {
+    ui.progress("layout");
+    await afterPaint(signal);
+  }
   const stage = document.createElement("div");
   stage.className = "reader pending legacy-word";
   const sections = new Map(result.sections?.map(s => [s.blockIndex, s.section]));
-  const sheets: HTMLElement[] = [];
+  const sheets: WordPage[] = [];
   let geometry = pageGeometry(sections.get(0));
   function sheet(size: ReturnType<typeof pageGeometry>) {
     const page = document.createElement("div");
@@ -124,11 +128,14 @@ async function renderPages(bytes: Uint8Array, signal: AbortSignal) {
       if (!i || pageBreak || used + heights[i] > size.available) {
         if (sheets.length >= 5000) throw new ReaderError("DOC 页数超过 5000，请拆分后重试");
         current = sheet(size);
-        sheets.push(current.page);
+        const {page} = current;
+        sheets.push({width: size.width, height: size.height, paint: () => page});
         used = 0;
       }
       current.body.append(element);
       used += heights[i];
+      const paper = sheets[sheets.length - 1];
+      paper.height = Math.max(paper.height, used + (result.positioned ? 0 : size.height - size.available));
     }
     return sheets;
   } finally {
@@ -136,22 +143,8 @@ async function renderPages(bytes: Uint8Array, signal: AbortSignal) {
   }
 }
 
-function paragraphs(pages: HTMLElement[]) {
-  return pages.flatMap((page, i) =>
-    Array.from(page.querySelectorAll(".msdoc-paragraph"))
-      .map(p => ({page: i + 1, text: p.textContent?.trim() || ""}))
-      .filter(p => p.text));
-}
-
 boot("DOC", async (bytes, ui, saved) => {
-  const pages = await renderPages(bytes, ui.signal);
+  const pages = await renderPages(bytes, ui.signal, ui);
   ui.notice("旧版 DOC 按正文重新分页，页码、页眉页脚和浮动对象请对照原稿");
-  return {
-    ...showWordPages(pages, ui, saved, "legacy-word"),
-    word: {
-      format: "doc",
-      current: () => paragraphs(pages),
-      async read(previous) { return paragraphs(await renderPages(previous, ui.signal)); },
-    },
-  };
+  return showWordPages(pages, ui, saved, "doc", old => renderPages(old, ui.signal));
 });

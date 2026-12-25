@@ -1,91 +1,120 @@
-import { DocxEditor } from "@eigenpal/docx-editor-react";
-import { setGoogleFontsEnabled } from "@eigenpal/docx-editor-core";
 import "@eigenpal/docx-editor-react/styles.css";
-import { createRoot } from "react-dom/client";
-import { checkArchive } from "./archive";
-import { renderAllPagesNow } from "@eigenpal/docx-editor-core/layout-painter";
-import { boot, ReaderError } from "./shell";
-import { showWordPages } from "./doc-pages";
-setGoogleFontsEnabled(false);
+import { boot, pageWidth } from "./shell";
+import { afterPaint, showWordPages } from "./doc-pages";
+import { getEmbeddedFontFamilies } from "@eigenpal/docx-editor-core/utils";
+import { paginateWord, parseWord, wordPages } from "./docx-layout";
+import { runWorker, WorkerTimeout } from "./worker";
 
-async function renderPages(bytes: Uint8Array, node: HTMLElement, signal: AbortSignal) {
-  checkArchive(bytes);
-  const stage = document.createElement("div");
-  stage.style.height = "100%";
-  node.append(stage);
-  let cleanup = () => {};
-  return new Promise<HTMLElement[]>((resolve, reject) => {
-    const root = createRoot(stage, { onUncaughtError: reject });
-    const cancel = () => reject(signal.reason);
-    signal.addEventListener("abort", cancel, { once: true });
-    let frame = 0;
-    const observer = new MutationObserver(() => {
-      if (!stage.querySelector(".layout-page")) return;
-      observer.disconnect();
-      frame = requestAnimationFrame(() => {
-        if (signal.aborted) return;
-        try {
-          // EigenPal virtualizes long documents. Populate the shells and clone
-          // synchronously, before its viewport observer can clear distant pages.
-          const container = stage.querySelector(".layout-page")?.parentElement;
-          if (!container) throw Error("layout");
-          renderAllPagesNow(container);
-          const sheets = container.querySelectorAll<HTMLElement>(":scope > .layout-page");
-          resolve(Array.from(sheets, sheet => {
-            // Even a deliberately blank page has a content wrapper.
-            if (!sheet.querySelector(".layout-page-content"))
-              throw new ReaderError("Word 分页未完成，请重新加载");
-            return sheet.cloneNode(true) as HTMLElement;
-          }));
-        } catch (error) {
-          reject(error);
+declare const WORKER_DOCX_SOURCE: string;
+
+type WordDocument = Awaited<ReturnType<typeof parseWord>>;
+
+// Cap the provisional layout at the beginning of the document. Use the
+// parsed nodes so embedded objects, styles and lists retain their context.
+function opening(doc: WordDocument): WordDocument | undefined {
+  const body = doc.package.document;
+  const content: typeof body.content = [];
+  let budget = 48, breaks = 0, chars = 6000;
+  blocks: for (const block of body.content) {
+    if (!budget) break;
+    if (block.type === "table" && block.rows.length > budget) {
+      content.push({...block, rows: block.rows.slice(0, budget)});
+      break;
+    }
+    if (block.type === "paragraph") {
+      if (block.formatting?.pageBreakBefore && ++breaks === 3) break;
+      // A single paragraph can span many pages even without hard breaks.
+      for (const [i, run] of block.content.entries()) {
+        if (run.type !== "run") continue;
+        for (const [j, part] of run.content.entries()) {
+          if (part.type !== "text") continue;
+          if (part.text.length > chars) {
+            const text = part.text.slice(0, chars).replace(/[\uD800-\uDBFF]$/, "");
+            const tail = {...run, content: [...run.content.slice(0, j), {...part, text}]};
+            content.push({...block, content: [...block.content.slice(0, i), tail]});
+            break blocks;
+          }
+          chars -= part.text.length;
         }
-      });
-    });
-    const timeout = setTimeout(() => reject(new ReaderError("Word 排版超时，请稍后重试")), 60000);
-    cleanup = () => {
-      clearTimeout(timeout);
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      signal.removeEventListener("abort", cancel);
-      root.unmount();
-      stage.remove();
-    };
-    observer.observe(stage, { subtree: true, childList: true });
-    root.render(<DocxEditor documentBuffer={bytes} readOnly mode="viewing" colorMode="light"
-      showToolbar={false} showFileOpen={false} showRuler={false} showHelpMenu={false}
-      showZoomControl={false} showOutlineButton={false} documentNameEditable={false}
-      disableFindReplaceShortcuts onError={reject} />);
-  }).finally(() => cleanup());
+      }
+    }
+    budget -= block.type === "table" ? Math.max(1, block.rows.length) : 1;
+    content.push(block);
+  }
+  if (content.length === body.content.length && content.at(-1) === body.content.at(-1)) return;
+  return {...doc, package: {...doc.package, document: {...body, content}}};
 }
 
-// Preserve cell and paragraph boundaries, but skip repeating page furniture.
-function paragraphs(pages: HTMLElement[]) {
-  return pages.flatMap((page, i) =>
-    Array.from(page.querySelectorAll(".layout-page-content .layout-paragraph"))
-      .map(p => ({page: i + 1, text: p.textContent?.trim() || ""}))
-      .filter(p => p.text));
+async function layout(doc: WordDocument, large: boolean, signal: AbortSignal) {
+  if (large && typeof OffscreenCanvas !== "undefined" && !getEmbeddedFontFamilies(doc.package.fontTable).size) {
+    // Parsed runs already contain the images needed for layout. Keep the ZIP
+    // and the spare media archive out of the cross-thread copy.
+    const input = {package: {...doc.package, media: undefined}};
+    try {
+      const result = await runWorker<ReturnType<typeof paginateWord>>(
+        WORKER_DOCX_SOURCE, input, signal, "Word", "排版");
+      signal.throwIfAborted();
+      return wordPages(doc, result);
+    } catch (error) {
+      // Some webviews prohibit workers or cannot measure on OffscreenCanvas.
+      signal.throwIfAborted();
+      if (error instanceof WorkerTimeout) throw error;
+    }
+  }
+  return wordPages(doc, paginateWord(doc));
+}
+
+function preview(doc: WordDocument) {
+  const scroll = document.createElement("div");
+  scroll.className = "word-preview word-scroll";
+  const stack = document.createElement("div");
+  stack.className = "ep-root word-pages";
+  const first = wordPages(doc, paginateWord(doc)).slice(0, 2);
+  for (const source of first) {
+    const page = source.paint();
+    // PAGE / NUMPAGES are provisional until the entire document is laid out.
+    page.querySelectorAll(".layout-page-header,.layout-page-footer").forEach(el => el.remove());
+    stack.append(page);
+  }
+  scroll.append(stack);
+  document.body.append(scroll);
+  const width = Math.max(...first.map(p => p.width));
+  stack.style.zoom = String(Math.max(.1, pageWidth("auto", scroll.clientWidth, 32) / width));
+  return scroll;
 }
 
 boot("DOCX", async (bytes, ui, saved) => {
-  const {node, signal} = ui;
-  const pages = await renderPages(bytes, node, signal);
+  const {signal} = ui;
+  const doc = await parseWord(bytes);
   signal.throwIfAborted();
-  return {
-    ...showWordPages(pages, ui, saved, "ep-root"),
-    word: {
-      format: "docx",
-      current: () => paragraphs(pages),
-      async read(bytes) {
-        const temp = document.createElement("div");
-        temp.className = "reader pending";
-        document.body.append(temp);
-        try {
-          return paragraphs(await renderPages(bytes, temp, signal));
-        } finally {
-          temp.remove();
-        }
-      },
-    },
-  };
+  ui.progress("layout");
+  await afterPaint(signal);
+  // A refresh must keep the last good view until its replacement succeeds.
+  const start = opening(doc);
+  let early: HTMLElement | undefined;
+  try {
+    if (start && !document.querySelector(".reader:not(.pending)")) {
+      // A cut through a complex structure may not be independently renderable.
+      try { early = preview(start); } catch { /* Fall through to full layout. */ }
+      if (early) {
+        ui.progress("preview");
+        await afterPaint(signal);
+      }
+    }
+    const pages = await layout(doc, !!start, signal);
+    signal.throwIfAborted();
+    const controls = showWordPages(pages, ui, saved, "docx", async old => {
+      const previous = await parseWord(old);
+      signal.throwIfAborted();
+      return layout(previous, !!opening(previous), signal);
+    });
+    if (early?.scrollTop) {
+      const scroller = ui.node.querySelector<HTMLElement>(".word-scroll")!;
+      scroller.scrollTop = early.scrollTop;
+      scroller.dispatchEvent(new Event("scroll"));
+    }
+    return controls;
+  } finally {
+    early?.remove();
+  }
 });
